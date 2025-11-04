@@ -31,6 +31,22 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
     return allCols.slice(startCol, endCol + 1);
   }, [data, range]);
 
+  // 当数据变化时，自动更新列范围以包含所有新列
+  useEffect(() => {
+    if (data && data.length > 0 && onRangeChange) {
+      const totalColumns = Object.keys(data[0]).filter(key => key !== '__rowIndex').length;
+      
+      // 如果新的列数超过了当前的结束列，自动扩展范围
+      if (totalColumns > range.endCol + 1) {
+        const newRange = {
+          ...range,
+          endCol: totalColumns - 1
+        };
+        onRangeChange(newRange);
+      }
+    }
+  }, [data, range, onRangeChange]);
+
   // 初始化列显示状态（默认全部显示）
   React.useEffect(() => {
     if (allColumns.length > 0) {

@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { RotateCcw, Eye } from 'lucide-react';
+import { RotateCcw, Eye, RefreshCw } from 'lucide-react';
 
 const RangeSelector = ({ data, range, onRangeChange }) => {
   if (!data || data.length === 0) {
@@ -36,6 +36,18 @@ const RangeSelector = ({ data, range, onRangeChange }) => {
           newRange.startRow = newRange.endRow;
         }
         break;
+      case 'startCol':
+        newRange.startCol = Math.max(0, Math.min(numValue - 1, maxCols - 1));
+        if (newRange.startCol > newRange.endCol) {
+          newRange.endCol = newRange.startCol;
+        }
+        break;
+      case 'endCol':
+        newRange.endCol = Math.max(0, Math.min(numValue - 1, maxCols - 1));
+        if (newRange.endCol < newRange.startCol) {
+          newRange.startCol = newRange.endCol;
+        }
+        break;
     }
 
     onRangeChange(newRange);
@@ -45,6 +57,15 @@ const RangeSelector = ({ data, range, onRangeChange }) => {
     onRangeChange({
       startRow: 0,
       endRow: Math.min(maxRows - 1, 9),
+      startCol: 0,
+      endCol: maxCols - 1
+    });
+  };
+
+  // 自动扩展到所有列
+  const expandToAllColumns = () => {
+    onRangeChange({
+      ...range,
       startCol: 0,
       endCol: maxCols - 1
     });
@@ -138,6 +159,15 @@ const RangeSelector = ({ data, range, onRangeChange }) => {
             <Button
               variant="outline"
               size="sm"
+              onClick={expandToAllColumns}
+              className="flex items-center gap-1"
+            >
+              <RefreshCw className="h-3 w-3" />
+              显示所有列
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
               onClick={resetRange}
               className="flex items-center gap-1"
             >
@@ -184,6 +214,57 @@ const RangeSelector = ({ data, range, onRangeChange }) => {
                 <p className="text-xs text-gray-500 mt-1">范围: 1 - {maxRows}</p>
               </div>
             </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* 列显示设置 */}
+      <Card>
+        <CardHeader>
+          <CardTitle>列显示设置</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <div>
+            <Label className="text-base font-medium mb-3 block">选择显示的列范围</Label>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label htmlFor="startCol" className="text-sm">起始列</Label>
+                <Input
+                  id="startCol"
+                  type="number"
+                  min="1"
+                  max={maxCols}
+                  value={range.startCol + 1}
+                  onChange={(e) => handleRangeChange('startCol', e.target.value)}
+                  className="mt-1"
+                />
+                <p className="text-xs text-gray-500 mt-1">范围: 1 - {maxCols}</p>
+              </div>
+              <div>
+                <Label htmlFor="endCol" className="text-sm">结束列</Label>
+                <Input
+                  id="endCol"
+                  type="number"
+                  min="1"
+                  max={maxCols}
+                  value={range.endCol + 1}
+                  onChange={(e) => handleRangeChange('endCol', e.target.value)}
+                  className="mt-1"
+                />
+                <p className="text-xs text-gray-500 mt-1">范围: 1 - {maxCols}</p>
+              </div>
+            </div>
+          </div>
+
+          {/* 列信息提示 */}
+          <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3">
+            <div className="flex items-center gap-2 mb-2">
+              <RefreshCw className="h-4 w-4 text-yellow-600" />
+              <span className="text-sm font-medium text-yellow-900">列范围提示</span>
+            </div>
+            <p className="text-sm text-yellow-800">
+              当您添加新列后，系统会自动扩展列范围以包含所有新列。如果新列没有显示，请点击"显示所有列"按钮。
+            </p>
           </div>
         </CardContent>
       </Card>
