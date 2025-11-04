@@ -30,6 +30,10 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
   const [extractedKeyValues, setExtractedKeyValues] = useState([]);
   const [selectedKeys, setSelectedKeys] = useState([]);
   const [newColumnName, setNewColumnName] = useState('');
+  
+  // 新增状态：保留花括号选项和自定义分隔符
+  const [keepBraces, setKeepBraces] = useState(false);
+  const [customSeparator, setCustomSeparator] = useState(';');
 
   // 获取可用的列
   const availableColumns = useMemo(() => {
@@ -103,6 +107,13 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     }
   };
 
+  // 处理分隔符输入，支持换行符
+  const handleSeparatorChange = (value) => {
+    // 将 \n 转换为实际的换行符
+    const processedValue = value.replace(/\\n/g, '\n');
+    setCustomSeparator(processedValue);
+  };
+
   // 应用键值对提取到整列
   const applyKeyValueExtraction = () => {
     if (!selectedCell || selectedKeys.length === 0 || !newColumnName.trim()) {
@@ -121,8 +132,15 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
       // 提取选中的键值对
       const extractedValues = selectedKeys.map(selectedKey => {
         const found = keyValues.find(kv => kv.key === selectedKey);
-        return found ? `${found.key}:${found.value}` : '';
-      }).filter(v => v).join('; ');
+        if (!found) return '';
+        
+        // 根据用户选择决定是否保留花括号
+        if (keepBraces) {
+          return `{${found.key}:${found.value}}`;
+        } else {
+          return `${found.key}:${found.value}`;
+        }
+      }).filter(v => v).join(customSeparator);
       
       row[newColumnName.trim()] = extractedValues;
     });
@@ -173,6 +191,29 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
         rowIndex: row.__rowIndex || 0
       };
     });
+  };
+
+  // 预览键值对提取结果
+  const previewKeyValueExtraction = () => {
+    if (!selectedCell || selectedKeys.length === 0) return '';
+    
+    const { columnName } = selectedCell;
+    const sampleRow = data[selectedCell.rowIndex];
+    const cellContent = sampleRow[columnName];
+    const keyValues = parseKeyValuePairs(cellContent);
+    
+    const extractedValues = selectedKeys.map(selectedKey => {
+      const found = keyValues.find(kv => kv.key === selectedKey);
+      if (!found) return '';
+      
+      if (keepBraces) {
+        return `{${found.key}:${found.value}}`;
+      } else {
+        return `${found.key}:${found.value}`;
+      }
+    }).filter(v => v).join(customSeparator);
+    
+    return extractedValues;
   };
 
   return (
@@ -305,7 +346,61 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                       </div>
 
                       {selectedKeys.length > 0 && (
-                        <div className="space-y-3">
+                        <div className="space-y-4">
+                          {/* 提取选项设置 */}
+                          <div className="p-4 bg-gray-50 rounded-lg space-y-4">
+                            <h5 className="font-medium text-sm">提取选项设置</h5>
+                            
+                            {/* 保留花括号选项 */}
+                            <div className="flex items-center space-x-2">
+                              <Checkbox
+                                id="keep-braces"
+                                checked={keepBraces}
+                                onCheckedChange={setKeepBraces}
+                              />
+                              <label htmlFor="keep-braces" className="text-sm cursor-pointer">
+                                保留原始花括号格式 {'{键:值}'}
+                              </label>
+                            </div>
+                            
+                            {/* 分隔符设置 */}
+                            <div className="space-y-2">
+                              <Label htmlFor="separator" className="text-sm">
+                                多个键值对的分隔符
+                              </Label>
+                              <div className="flex gap-2">
+                                <Input
+                                  id="separator"
+                                  value={customSeparator}
+                                  onChange={(e) => handleSeparatorChange(e.target.value)}
+                                  placeholder="输入分隔符"
+                                  className="flex-1"
+                                />
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => setCustomSeparator('\n')}
+                                  className="whitespace-nowrap"
+                                >
+                                  换行
+                                </Button>
+                              </div>
+                              <p className="text-xs text-gray-500">
+                                支持输入 \n 表示换行符，或点击"换行"按钮快速设置
+                              </p>
+                            </div>
+                            
+                            {/* 预览效果 */}
+                            {selectedKeys.length > 0 && (
+                              <div className="space-y-2">
+                                <Label className="text-sm">预览效果:</Label>
+                                <div className="p-2 bg-white border rounded text-sm font-mono">
+                                  {previewKeyValueExtraction() || '暂无预览'}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+
                           <div>
                             <Label htmlFor="new-column-name">新列名称</Label>
                             <Input
