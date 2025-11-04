@@ -63,10 +63,10 @@ const Index = () => {
             <Card className="text-center hover:shadow-lg transition-shadow">
               <CardHeader>
                 <Eye className="h-8 w-8 text-green-600 mx-auto mb-2" />
-                <CardTitle className="text-lg">在线编辑</CardTitle>
+                <CardTitle className="text-lg">预览编辑</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-gray-600">双击单元格进行编辑，点击查看详情</p>
+                <p className="text-gray-600">单击查看详情，在预览窗口双击编辑内容和列名</p>
               </CardContent>
             </Card>
 
@@ -129,7 +129,7 @@ const Index = () => {
 
         {/* 底部信息 */}
         <div className="text-center mt-12 text-gray-500">
-          <p>支持的文件格式: .xlsx, .xls | 最大文件大小: 10MB | 双击单元格编辑，点击查看详情</p>
+          <p>支持的文件格式: .xlsx, .xls | 最大文件大小: 10MB | 单击单元格查看详情，在预览窗口双击编辑</p>
         </div>
       </div>
     </div>

@@ -6,9 +6,8 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { Eye, Download, Settings2, Filter } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import CellContentDialog from '@/components/CellContentDialog';
+import CellPreviewDialog from '@/components/CellPreviewDialog';
 import DataFilter from '@/components/DataFilter';
-import EditableCell from '@/components/EditableCell';
 import RangeSelector from '@/components/RangeSelector';
 import * as XLSX from 'xlsx';
 
@@ -96,14 +95,7 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
     return allColumns.filter(col => visibleColumns[col]);
   }, [allColumns, visibleColumns]);
 
-  const handleCellClick = (content, rowIndex, columnName, colIndex, event) => {
-    // 如果点击的是编辑相关元素，不打开详情对话框
-    if (event.target.closest('.editable-cell-editing') || 
-        event.target.closest('input') || 
-        event.target.closest('button')) {
-      return;
-    }
-    
+  const handleCellClick = (content, rowIndex, columnName, colIndex) => {
     setSelectedCell({
       content,
       rowIndex,
@@ -111,7 +103,8 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
       position: {
         row: rowIndex + 1,
         col: range.startCol + allColumns.indexOf(columnName) + 1
-      }
+      },
+      allColumns: allColumns
     });
     setIsDialogOpen(true);
   };
@@ -144,16 +137,29 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
     setVisibleColumns(newVisibility);
   };
 
-  const handleCellSave = (rowIndex, columnName, newValue) => {
-    if (onDataChange) {
-      const updatedData = [...data];
+  const handleSave = (type, rowIndex, columnName, newValue) => {
+    if (!onDataChange) return;
+
+    const updatedData = [...data];
+    
+    if (type === 'content') {
+      // 编辑单元格内容
       const actualRowIndex = displayData[rowIndex].__rowIndex;
       updatedData[actualRowIndex] = {
         ...updatedData[actualRowIndex],
         [columnName]: newValue
       };
-      onDataChange(updatedData);
+    } else if (type === 'column') {
+      // 编辑列名
+      updatedData.forEach(row => {
+        if (row[columnName] !== undefined) {
+          row[newValue] = row[columnName];
+          delete row[columnName];
+        }
+      });
     }
+    
+    onDataChange(updatedData);
   };
 
   const exportToExcel = () => {
@@ -201,7 +207,7 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
           </Badge>
           <Badge variant="outline" className="flex items-center gap-1">
             <Eye className="h-3 w-3" />
-            双击编辑，单击查看详情
+            单击查看详情，在预览窗口双击编辑
           </Badge>
         </div>
         
@@ -219,7 +225,7 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
         </div>
       </div>
 
-      {/* 控制按钮区域 - 重新排列 */}
+      {/* 控制按钮区域 */}
       <div className="flex flex-wrap gap-2">
         {/* 行显示设置按钮 */}
         <Collapsible open={isRangeSettingsOpen} onOpenChange={setIsRangeSettingsOpen}>
@@ -337,14 +343,15 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
                       {visibleColumnsList.map((column, colIndex) => (
                         <td
                           key={`${row.__rowIndex}-${column}`}
-                          className="px-2 py-2 text-sm text-gray-900 border-r min-w-[150px] max-w-[200px]"
-                          onClick={(e) => handleCellClick(row[column], row.__rowIndex, column, colIndex, e)}
+                          className="px-4 py-3 text-sm text-gray-900 border-r min-w-[150px] max-w-[200px] cursor-pointer hover:bg-blue-50 transition-colors"
+                          onClick={() => handleCellClick(row[column], row.__rowIndex, column, colIndex)}
                         >
-                          <EditableCell
-                            value={row[column]}
-                            onSave={(newValue) => handleCellSave(rowIndex, column, newValue)}
-                            className="h-6"
-                          />
+                          <div className="truncate">
+                            {row[column] !== null && row[column] !== undefined && row[column] !== '' ? 
+                              String(row[column]) : 
+                              <span className="text-gray-400 italic">空</span>
+                            }
+                          </div>
                         </td>
                       ))}
                     </tr>
@@ -362,11 +369,12 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
         </CardContent>
       </Card>
 
-      {/* 单元格内容查看对话框 */}
-      <CellContentDialog
+      {/* 单元格预览与编辑对话框 */}
+      <CellPreviewDialog
         isOpen={isDialogOpen}
         onClose={handleCloseDialog}
         cellData={selectedCell}
+        onSave={handleSave}
       />
     </div>
   );
