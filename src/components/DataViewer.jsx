@@ -4,9 +4,10 @@ import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
-import { Eye, Download, Settings2, Filter } from 'lucide-react';
+import { Eye, Download, Settings2, Filter, Edit } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import CellPreviewDialog from '@/components/CellPreviewDialog';
+import ColumnBatchEditDialog from '@/components/ColumnBatchEditDialog';
 import DataFilter from '@/components/DataFilter';
 import RangeSelector from '@/components/RangeSelector';
 import * as XLSX from 'xlsx';
@@ -14,6 +15,8 @@ import * as XLSX from 'xlsx';
 const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
   const [selectedCell, setSelectedCell] = useState(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isColumnEditOpen, setIsColumnEditOpen] = useState(false);
+  const [selectedColumnData, setSelectedColumnData] = useState(null);
   const [visibleColumns, setVisibleColumns] = useState({});
   const [isColumnSettingsOpen, setIsColumnSettingsOpen] = useState(false);
   const [isRangeSettingsOpen, setIsRangeSettingsOpen] = useState(false);
@@ -126,9 +129,32 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
     setIsDialogOpen(true);
   };
 
+  // 处理表头点击 - 列批量编辑
+  const handleColumnHeaderClick = (columnName) => {
+    // 获取该列的所有数据作为样本
+    const columnSampleData = data.map((row, index) => ({
+      rowIndex: index,
+      content: row[columnName]
+    }));
+
+    const columnData = {
+      columnName,
+      sampleData: columnSampleData,
+      totalRows: data.length
+    };
+
+    setSelectedColumnData(columnData);
+    setIsColumnEditOpen(true);
+  };
+
   const handleCloseDialog = () => {
     setIsDialogOpen(false);
     setSelectedCell(null);
+  };
+
+  const handleCloseColumnEdit = () => {
+    setIsColumnEditOpen(false);
+    setSelectedColumnData(null);
   };
 
   const handleColumnToggle = (columnName, checked) => {
@@ -195,6 +221,23 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
     onDataChange(updatedData);
   };
 
+  // 处理列批量编辑应用
+  const handleColumnBatchEdit = (columnName, prefixText, suffixText) => {
+    if (!onDataChange || (!prefixText && !suffixText)) return;
+
+    const updatedData = [...data];
+    
+    // 对该列的所有行应用前缀和后缀
+    updatedData.forEach(row => {
+      if (row[columnName] !== undefined) {
+        const originalContent = row[columnName] || '';
+        row[columnName] = `${prefixText}${originalContent}${suffixText}`;
+      }
+    });
+    
+    onDataChange(updatedData);
+  };
+
   const exportToExcel = () => {
     if (!displayData || displayData.length === 0) return;
 
@@ -240,7 +283,7 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
           </Badge>
           <Badge variant="outline" className="flex items-center gap-1">
             <Eye className="h-3 w-3" />
-            单击查看详情，在预览窗口双击编辑
+            单击单元格查看详情，点击表头批量编辑列
           </Badge>
         </div>
         
@@ -391,12 +434,17 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
                     {visibleColumnsList.map((column, index) => (
                       <th
                         key={column}
-                        className="px-4 py-3 text-left text-sm font-medium text-gray-900 border-r min-w-[150px] max-w-[200px]"
+                        className="px-4 py-3 text-left text-sm font-medium text-gray-900 border-r min-w-[150px] max-w-[200px] cursor-pointer hover:bg-blue-100 transition-colors group"
+                        onClick={() => handleColumnHeaderClick(column)}
+                        title="点击进行列批量编辑"
                       >
                         <div className="flex flex-col">
-                          <span className="truncate">{column}</span>
+                          <div className="flex items-center justify-between">
+                            <span className="truncate">{column}</span>
+                            <Edit className="h-3 w-3 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                          </div>
                           <span className="text-xs text-gray-500 font-normal">
-                            列 {range.startCol + allColumns.indexOf(column) + 1}
+                            列 {range.startCol + allColumns.indexOf(column) + 1} - 点击批量编辑
                           </span>
                         </div>
                       </th>
@@ -449,6 +497,14 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
         onClose={handleCloseDialog}
         cellData={selectedCell}
         onSave={handleSave}
+      />
+
+      {/* 列批量编辑对话框 */}
+      <ColumnBatchEditDialog
+        isOpen={isColumnEditOpen}
+        onClose={handleCloseColumnEdit}
+        columnData={selectedColumnData}
+        onApply={handleColumnBatchEdit}
       />
     </div>
   );
