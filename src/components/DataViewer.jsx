@@ -169,11 +169,25 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
         };
       }
     } else if (type === 'column') {
-      // 编辑列名
+      // 编辑列名 - 保持列的原始位置
       updatedData.forEach(row => {
         if (row[columnName] !== undefined) {
-          row[newValue] = row[columnName];
-          delete row[columnName];
+          // 获取原始行的所有键，保持顺序
+          const originalKeys = Object.keys(row);
+          const newRow = {};
+          
+          // 按原始顺序重建对象，只替换列名
+          originalKeys.forEach(key => {
+            if (key === columnName) {
+              newRow[newValue] = row[key];
+            } else {
+              newRow[key] = row[key];
+            }
+          });
+          
+          // 替换整个行对象
+          Object.keys(row).forEach(key => delete row[key]);
+          Object.assign(row, newRow);
         }
       });
     }
