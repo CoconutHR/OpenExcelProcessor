@@ -13,15 +13,23 @@ const CellPreviewDialog = ({ isOpen, onClose, cellData, onSave }) => {
   const [isEditingColumn, setIsEditingColumn] = useState(false);
   const [editContent, setEditContent] = useState('');
   const [editColumnName, setEditColumnName] = useState('');
+  const [currentContent, setCurrentContent] = useState('');
+  const [currentColumnName, setCurrentColumnName] = useState('');
   const contentInputRef = useRef(null);
   const columnInputRef = useRef(null);
 
+  // 监听 cellData 变化，实时更新显示内容
   useEffect(() => {
     if (cellData) {
-      setEditContent(content || '');
-      setEditColumnName(columnName || '');
+      const newContent = content || '';
+      const newColumnName = columnName || '';
+      
+      setEditContent(newContent);
+      setEditColumnName(newColumnName);
+      setCurrentContent(newContent);
+      setCurrentColumnName(newColumnName);
     }
-  }, [cellData]);
+  }, [cellData, content, columnName]);
 
   useEffect(() => {
     if (isEditingContent && contentInputRef.current) {
@@ -38,41 +46,43 @@ const CellPreviewDialog = ({ isOpen, onClose, cellData, onSave }) => {
   }, [isEditingColumn]);
 
   const copyToClipboard = () => {
-    if (content) {
-      navigator.clipboard.writeText(String(content));
+    if (currentContent) {
+      navigator.clipboard.writeText(String(currentContent));
     }
   };
 
   // 自动保存内容 - 当输入框失去焦点或按回车时
   const handleAutoSaveContent = () => {
-    if (onSave && editContent !== (content || '')) {
-      onSave('content', rowIndex, columnName, editContent);
+    if (onSave && editContent !== currentContent) {
+      onSave('content', rowIndex, currentColumnName, editContent);
+      setCurrentContent(editContent);
     }
     setIsEditingContent(false);
   };
 
   // 自动保存列名 - 当输入框失去焦点或按回车时
   const handleAutoSaveColumnName = () => {
-    if (onSave && editColumnName.trim() && editColumnName !== columnName) {
+    if (onSave && editColumnName.trim() && editColumnName !== currentColumnName) {
       // 检查新列名是否已存在
       if (allColumns && allColumns.includes(editColumnName.trim())) {
         alert('列名已存在，请使用其他名称');
-        setEditColumnName(columnName || '');
+        setEditColumnName(currentColumnName);
         setIsEditingColumn(false);
         return;
       }
-      onSave('column', rowIndex, columnName, editColumnName.trim());
+      onSave('column', rowIndex, currentColumnName, editColumnName.trim());
+      setCurrentColumnName(editColumnName.trim());
     }
     setIsEditingColumn(false);
   };
 
   const handleCancelContentEdit = () => {
-    setEditContent(content || '');
+    setEditContent(currentContent);
     setIsEditingContent(false);
   };
 
   const handleCancelColumnEdit = () => {
-    setEditColumnName(columnName || '');
+    setEditColumnName(currentColumnName);
     setIsEditingColumn(false);
   };
 
@@ -161,7 +171,7 @@ const CellPreviewDialog = ({ isOpen, onClose, cellData, onSave }) => {
                     className="p-2 bg-gray-50 rounded text-sm flex items-center justify-between cursor-pointer hover:bg-gray-100 flex-1"
                     onDoubleClick={() => setIsEditingColumn(true)}
                   >
-                    <span>{columnName}</span>
+                    <span>{currentColumnName}</span>
                     <Edit className="h-3 w-3 text-gray-400" />
                   </div>
                 )}
@@ -244,9 +254,9 @@ const CellPreviewDialog = ({ isOpen, onClose, cellData, onSave }) => {
                   className="p-4 cursor-pointer hover:bg-gray-50"
                   onDoubleClick={() => setIsEditingContent(true)}
                 >
-                  {content !== null && content !== undefined && content !== '' ? (
+                  {currentContent !== null && currentContent !== undefined && currentContent !== '' ? (
                     <div className="whitespace-pre-wrap break-words text-sm">
-                      {String(content)}
+                      {String(currentContent)}
                     </div>
                   ) : (
                     <div className="text-gray-400 italic text-sm">
@@ -265,19 +275,19 @@ const CellPreviewDialog = ({ isOpen, onClose, cellData, onSave }) => {
           <div className="grid grid-cols-3 gap-4 text-center">
             <div>
               <div className="text-lg font-semibold">
-                {content ? String(content).length : 0}
+                {currentContent ? String(currentContent).length : 0}
               </div>
               <div className="text-xs text-gray-500">字符数</div>
             </div>
             <div>
               <div className="text-lg font-semibold">
-                {content ? String(content).split('\n').length : 0}
+                {currentContent ? String(currentContent).split('\n').length : 0}
               </div>
               <div className="text-xs text-gray-500">行数</div>
             </div>
             <div>
               <div className="text-lg font-semibold">
-                {content ? String(content).split(' ').filter(word => word.length > 0).length : 0}
+                {currentContent ? String(currentContent).split(' ').filter(word => word.length > 0).length : 0}
               </div>
               <div className="text-xs text-gray-500">单词数</div>
             </div>

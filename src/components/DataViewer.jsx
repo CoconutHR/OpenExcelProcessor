@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -38,6 +38,21 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
       setVisibleColumns(initialVisibility);
     }
   }, [allColumns]);
+
+  // 当数据变化时，更新选中的单元格数据
+  useEffect(() => {
+    if (selectedCell && data && data.length > 0) {
+      const { rowIndex, columnName } = selectedCell;
+      if (data[rowIndex] && data[rowIndex][columnName] !== undefined) {
+        setSelectedCell(prev => ({
+          ...prev,
+          content: data[rowIndex][columnName],
+          columnName: columnName,
+          allColumns: allColumns
+        }));
+      }
+    }
+  }, [data, selectedCell?.rowIndex, selectedCell?.columnName, allColumns]);
 
   // 应用筛选条件
   const applyFilters = (rowData) => {
@@ -97,7 +112,7 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
   }, [allColumns, visibleColumns]);
 
   const handleCellClick = (content, rowIndex, columnName, colIndex) => {
-    setSelectedCell({
+    const cellData = {
       content,
       rowIndex,
       columnName,
@@ -106,7 +121,8 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
         col: range.startCol + allColumns.indexOf(columnName) + 1
       },
       allColumns: allColumns
-    });
+    };
+    setSelectedCell(cellData);
     setIsDialogOpen(true);
   };
 
@@ -145,11 +161,13 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
     
     if (type === 'content') {
       // 编辑单元格内容
-      const actualRowIndex = displayData[rowIndex].__rowIndex;
-      updatedData[actualRowIndex] = {
-        ...updatedData[actualRowIndex],
-        [columnName]: newValue
-      };
+      const actualRowIndex = displayData.find(row => row.__rowIndex === rowIndex)?.__rowIndex ?? rowIndex;
+      if (updatedData[actualRowIndex]) {
+        updatedData[actualRowIndex] = {
+          ...updatedData[actualRowIndex],
+          [columnName]: newValue
+        };
+      }
     } else if (type === 'column') {
       // 编辑列名
       updatedData.forEach(row => {
