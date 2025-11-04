@@ -4,18 +4,20 @@ import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
-import { Eye, Download, Settings2 } from 'lucide-react';
+import { Eye, Download, Settings2, Filter } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import CellContentDialog from '@/components/CellContentDialog';
 import DataFilter from '@/components/DataFilter';
 import EditableCell from '@/components/EditableCell';
+import RangeSelector from '@/components/RangeSelector';
 import * as XLSX from 'xlsx';
 
-const DataViewer = ({ data, range, onDataChange }) => {
+const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
   const [selectedCell, setSelectedCell] = useState(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [visibleColumns, setVisibleColumns] = useState({});
   const [isColumnSettingsOpen, setIsColumnSettingsOpen] = useState(false);
+  const [isRangeSettingsOpen, setIsRangeSettingsOpen] = useState(false);
   const [filters, setFilters] = useState([]);
 
   // 获取所有可用的列
@@ -95,8 +97,12 @@ const DataViewer = ({ data, range, onDataChange }) => {
   }, [allColumns, visibleColumns]);
 
   const handleCellClick = (content, rowIndex, columnName, colIndex, event) => {
-    // 如果点击的是编辑按钮区域，不打开详情对话框
-    if (event.target.closest('.group')) return;
+    // 如果点击的是编辑相关元素，不打开详情对话框
+    if (event.target.closest('.editable-cell-editing') || 
+        event.target.closest('input') || 
+        event.target.closest('button')) {
+      return;
+    }
     
     setSelectedCell({
       content,
@@ -195,7 +201,7 @@ const DataViewer = ({ data, range, onDataChange }) => {
           </Badge>
           <Badge variant="outline" className="flex items-center gap-1">
             <Eye className="h-3 w-3" />
-            点击单元格编辑或查看详情
+            双击编辑，单击查看详情
           </Badge>
         </div>
         
@@ -213,18 +219,34 @@ const DataViewer = ({ data, range, onDataChange }) => {
         </div>
       </div>
 
-      {/* 筛选和列显示控制 */}
+      {/* 控制按钮区域 - 重新排列 */}
       <div className="flex flex-wrap gap-2">
-        <DataFilter
-          columns={allColumns}
-          filters={filters}
-          onFiltersChange={setFilters}
-        />
-        
-        <Collapsible open={isColumnSettingsOpen} onOpenChange={setIsColumnSettingsOpen}>
+        {/* 行显示设置按钮 */}
+        <Collapsible open={isRangeSettingsOpen} onOpenChange={setIsRangeSettingsOpen}>
           <CollapsibleTrigger asChild>
             <Button variant="outline" className="flex items-center gap-2">
               <Settings2 className="h-4 w-4" />
+              行显示设置
+            </Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <Card className="mt-2">
+              <CardContent className="p-4">
+                <RangeSelector
+                  data={data}
+                  range={range}
+                  onRangeChange={onRangeChange}
+                />
+              </CardContent>
+            </Card>
+          </CollapsibleContent>
+        </Collapsible>
+
+        {/* 列显示设置按钮 */}
+        <Collapsible open={isColumnSettingsOpen} onOpenChange={setIsColumnSettingsOpen}>
+          <CollapsibleTrigger asChild>
+            <Button variant="outline" className="flex items-center gap-2">
+              <Eye className="h-4 w-4" />
               列显示设置
               <span className="text-xs text-gray-500">
                 ({visibleColumnsList.length}/{allColumns.length})
@@ -266,6 +288,13 @@ const DataViewer = ({ data, range, onDataChange }) => {
             </Card>
           </CollapsibleContent>
         </Collapsible>
+
+        {/* 数据筛选按钮 */}
+        <DataFilter
+          columns={allColumns}
+          filters={filters}
+          onFiltersChange={setFilters}
+        />
       </div>
 
       {/* 数据表格 - 支持水平滚动 */}

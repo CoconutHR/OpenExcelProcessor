@@ -1,5 +1,5 @@
 import React, { useState, useCallback } from 'react';
-import { Upload, FileSpreadsheet, Download, Eye, Settings } from 'lucide-react';
+import { Upload, FileSpreadsheet, Download, Eye, Settings, Filter } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -66,7 +66,7 @@ const Index = () => {
                 <CardTitle className="text-lg">在线编辑</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-gray-600">实时编辑表格数据，支持筛选和范围选择</p>
+                <p className="text-gray-600">双击单元格进行编辑，点击查看详情</p>
               </CardContent>
             </Card>
 
@@ -91,75 +91,45 @@ const Index = () => {
               </CardContent>
             </Card>
           ) : (
-            <Tabs defaultValue="preview" className="w-full">
-              <TabsList className="grid w-full grid-cols-2 mb-6">
-                <TabsTrigger value="preview" className="flex items-center gap-2">
-                  <Eye className="h-4 w-4" />
-                  数据预览
-                </TabsTrigger>
-                <TabsTrigger value="settings" className="flex items-center gap-2">
-                  <Settings className="h-4 w-4" />
-                  行显示设置
-                </TabsTrigger>
-              </TabsList>
-
-              <TabsContent value="preview">
-                <Card>
-                  <CardHeader className="flex flex-row items-center justify-between">
-                    <div>
-                      <CardTitle className="flex items-center gap-2">
-                        <FileSpreadsheet className="h-5 w-5" />
-                        {fileName}
-                      </CardTitle>
-                      <p className="text-sm text-gray-600 mt-1">
-                        显示范围: 第 {selectedRange.startRow + 1}-{selectedRange.endRow + 1} 行，
-                        第 {selectedRange.startCol + 1}-{selectedRange.endCol + 1} 列
-                      </p>
-                    </div>
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        setExcelData(null);
-                        setFileName('');
-                      }}
-                    >
-                      重新上传
-                    </Button>
-                  </CardHeader>
-                  <CardContent>
-                    <DataViewer 
-                      data={excelData} 
-                      range={selectedRange} 
-                      onDataChange={handleDataChange}
-                    />
-                  </CardContent>
-                </Card>
-              </TabsContent>
-
-              <TabsContent value="settings">
-                <Card>
-                  <CardHeader>
-                    <CardTitle>行显示设置</CardTitle>
-                    <p className="text-sm text-gray-600">
-                      调整要显示的行范围，支持按行进行精确选择
+            <div className="w-full">
+              <Card>
+                <CardHeader className="flex flex-row items-center justify-between">
+                  <div>
+                    <CardTitle className="flex items-center gap-2">
+                      <FileSpreadsheet className="h-5 w-5" />
+                      {fileName}
+                    </CardTitle>
+                    <p className="text-sm text-gray-600 mt-1">
+                      显示范围: 第 {selectedRange.startRow + 1}-{selectedRange.endRow + 1} 行，
+                      第 {selectedRange.startCol + 1}-{selectedRange.endCol + 1} 列
                     </p>
-                  </CardHeader>
-                  <CardContent>
-                    <RangeSelector
-                      data={excelData}
-                      range={selectedRange}
-                      onRangeChange={handleRangeChange}
-                    />
-                  </CardContent>
-                </Card>
-              </TabsContent>
-            </Tabs>
+                  </div>
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setExcelData(null);
+                      setFileName('');
+                    }}
+                  >
+                    重新上传
+                  </Button>
+                </CardHeader>
+                <CardContent>
+                  <DataViewer 
+                    data={excelData} 
+                    range={selectedRange} 
+                    onDataChange={handleDataChange}
+                    onRangeChange={handleRangeChange}
+                  />
+                </CardContent>
+              </Card>
+            </div>
           )}
         </div>
 
         {/* 底部信息 */}
         <div className="text-center mt-12 text-gray-500">
-          <p>支持的文件格式: .xlsx, .xls | 最大文件大小: 10MB | 支持在线编辑和筛选</p>
+          <p>支持的文件格式: .xlsx, .xls | 最大文件大小: 10MB | 双击单元格编辑，点击查看详情</p>
         </div>
       </div>
     </div>
