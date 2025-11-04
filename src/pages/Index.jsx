@@ -41,7 +41,7 @@ const Index = () => {
         <div className="text-center mb-8">
           <div className="flex items-center justify-center mb-4">
             <FileSpreadsheet className="h-12 w-12 text-blue-600 mr-3" />
-            <h1 className="text-4xl font-bold text-gray-900">Excel 数据解析器</h1>
+            <h1 className="text-4xl font-bold text-gray-900">Excel数据解析处理</h1>
           </div>
           <p className="text-xl text-gray-600 max-w-2xl mx-auto">
             上传您的 Excel 文件，智能解析表格数据，支持在线编辑、筛选、范围选择和数据提取
