@@ -237,19 +237,36 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
     onDataChange(updatedData);
   };
 
-  // 处理列批量编辑应用
-  const handleColumnBatchEdit = (columnName, prefixText, suffixText) => {
-    if (!onDataChange || (!prefixText && !suffixText)) return;
+  // 处理列批量编辑应用 - 支持前后缀和批量替换
+  const handleColumnBatchEdit = (columnName, operationType, params) => {
+    if (!onDataChange) return;
 
     const updatedData = [...data];
     
-    // 对该列的所有行应用前缀和后缀
-    updatedData.forEach(row => {
-      if (row[columnName] !== undefined) {
-        const originalContent = row[columnName] || '';
-        row[columnName] = `${prefixText}${originalContent}${suffixText}`;
-      }
-    });
+    if (operationType === 'prefix') {
+      // 前后缀功能
+      const { prefixText, suffixText } = params;
+      if (!prefixText && !suffixText) return;
+      
+      updatedData.forEach(row => {
+        if (row[columnName] !== undefined) {
+          const originalContent = row[columnName] || '';
+          row[columnName] = `${prefixText}${originalContent}${suffixText}`;
+        }
+      });
+    } else if (operationType === 'replace') {
+      // 批量替换功能
+      const { findText, replaceText } = params;
+      if (findText === '') return;
+      
+      updatedData.forEach(row => {
+        if (row[columnName] !== undefined) {
+          const originalContent = String(row[columnName] || '');
+          // 使用 split 和 join 进行精确替换，支持空格等特殊字符
+          row[columnName] = originalContent.split(findText).join(replaceText);
+        }
+      });
+    }
     
     onDataChange(updatedData);
   };

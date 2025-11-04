@@ -6,50 +6,93 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Card, CardContent } from '@/components/ui/card';
-import { Plus, Minus, Eye, Check } from 'lucide-react';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Plus, Minus, Eye, Check, Replace, ArrowRight } from 'lucide-react';
 
 const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
   const { columnName, sampleData, totalRows } = columnData || {};
+  const [activeTab, setActiveTab] = useState('prefix');
+  
+  // 前后缀功能状态
   const [prefixText, setPrefixText] = useState('');
   const [suffixText, setSuffixText] = useState('');
+  
+  // 批量替换功能状态
+  const [findText, setFindText] = useState('');
+  const [replaceText, setReplaceText] = useState('');
+  
   const [previewData, setPreviewData] = useState([]);
 
   // 当对话框打开时，生成预览数据
   useEffect(() => {
     if (isOpen && sampleData && sampleData.length > 0) {
       // 取前5行作为预览
-      const preview = sampleData.slice(0, 5).map((item, index) => ({
-        rowIndex: item.rowIndex,
-        originalContent: item.content,
-        newContent: `${prefixText}${item.content || ''}${suffixText}`
-      }));
+      const preview = sampleData.slice(0, 5).map((item, index) => {
+        const originalContent = item.content || '';
+        let newContent = '';
+        
+        if (activeTab === 'prefix') {
+          // 前后缀模式
+          newContent = `${prefixText}${originalContent}${suffixText}`;
+        } else {
+          // 批量替换模式
+          if (findText) {
+            // 支持空格替换为空字符串的情况
+            newContent = String(originalContent).split(findText).join(replaceText);
+          } else {
+            newContent = originalContent;
+          }
+        }
+        
+        return {
+          rowIndex: item.rowIndex,
+          originalContent: originalContent,
+          newContent: newContent
+        };
+      });
       setPreviewData(preview);
     }
-  }, [isOpen, sampleData, prefixText, suffixText]);
+  }, [isOpen, sampleData, prefixText, suffixText, findText, replaceText, activeTab]);
 
   // 重置状态
   const handleClose = () => {
     setPrefixText('');
     setSuffixText('');
+    setFindText('');
+    setReplaceText('');
     setPreviewData([]);
+    setActiveTab('prefix');
     onClose();
   };
 
   // 应用批量编辑
   const handleApply = () => {
     if (onApply) {
-      onApply(columnName, prefixText, suffixText);
+      if (activeTab === 'prefix') {
+        onApply(columnName, 'prefix', { prefixText, suffixText });
+      } else {
+        onApply(columnName, 'replace', { findText, replaceText });
+      }
     }
     handleClose();
   };
 
-  // 实时更新预览
-  const handlePrefixChange = (e) => {
-    setPrefixText(e.target.value);
+  // 检查是否可以应用
+  const canApply = () => {
+    if (activeTab === 'prefix') {
+      return prefixText || suffixText;
+    } else {
+      return findText !== '';
+    }
   };
 
-  const handleSuffixChange = (e) => {
-    setSuffixText(e.target.value);
+  // 获取操作描述
+  const getOperationDescription = () => {
+    if (activeTab === 'prefix') {
+      return `添加前缀"${prefixText}"和后缀"${suffixText}"`;
+    } else {
+      return `将"${findText}"替换为"${replaceText}"`;
+    }
   };
 
   return (
@@ -66,57 +109,134 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
         </DialogHeader>
 
         <div className="space-y-6">
-          {/* 编辑设置区域 */}
-          <Card>
-            <CardContent className="p-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <Label htmlFor="prefix-input" className="text-sm font-medium">
-                    起始前缀字符串
-                  </Label>
-                  <Input
-                    id="prefix-input"
-                    value={prefixText}
-                    onChange={handlePrefixChange}
-                    placeholder="在每个单元格内容前添加的文字"
-                    className="mt-1"
-                  />
-                  <p className="text-xs text-gray-500 mt-1">
-                    将在每个单元格内容的开头添加此文字
-                  </p>
-                </div>
+          {/* 功能选择标签页 */}
+          <Tabs value={activeTab} onValueChange={setActiveTab}>
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="prefix" className="flex items-center gap-2">
+                <Plus className="h-4 w-4" />
+                添加前后缀
+              </TabsTrigger>
+              <TabsTrigger value="replace" className="flex items-center gap-2">
+                <Replace className="h-4 w-4" />
+                批量替换
+              </TabsTrigger>
+            </TabsList>
 
-                <div>
-                  <Label htmlFor="suffix-input" className="text-sm font-medium">
-                    结束后缀字符串
-                  </Label>
-                  <Input
-                    id="suffix-input"
-                    value={suffixText}
-                    onChange={handleSuffixChange}
-                    placeholder="在每个单元格内容后添加的文字"
-                    className="mt-1"
-                  />
-                  <p className="text-xs text-gray-500 mt-1">
-                    将在每个单元格内容的结尾添加此文字
-                  </p>
-                </div>
-              </div>
+            {/* 添加前后缀功能 */}
+            <TabsContent value="prefix" className="space-y-4">
+              <Card>
+                <CardContent className="p-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <Label htmlFor="prefix-input" className="text-sm font-medium">
+                        起始前缀字符串
+                      </Label>
+                      <Input
+                        id="prefix-input"
+                        value={prefixText}
+                        onChange={(e) => setPrefixText(e.target.value)}
+                        placeholder="在每个单元格内容前添加的文字"
+                        className="mt-1"
+                      />
+                      <p className="text-xs text-gray-500 mt-1">
+                        将在每个单元格内容的开头添加此文字
+                      </p>
+                    </div>
 
-              {/* 格式预览说明 */}
-              <div className="mt-4 p-3 bg-blue-50 rounded-lg">
-                <div className="flex items-center gap-2 mb-2">
-                  <Eye className="h-4 w-4 text-blue-600" />
-                  <span className="text-sm font-medium text-blue-900">格式预览</span>
-                </div>
-                <div className="text-sm text-blue-800">
-                  <span className="font-mono bg-white px-2 py-1 rounded border">
-                    "{prefixText || '[前缀]'}" + 原内容 + "{suffixText || '[后缀]'}"
-                  </span>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+                    <div>
+                      <Label htmlFor="suffix-input" className="text-sm font-medium">
+                        结束后缀字符串
+                      </Label>
+                      <Input
+                        id="suffix-input"
+                        value={suffixText}
+                        onChange={(e) => setSuffixText(e.target.value)}
+                        placeholder="在每个单元格内容后添加的文字"
+                        className="mt-1"
+                      />
+                      <p className="text-xs text-gray-500 mt-1">
+                        将在每个单元格内容的结尾添加此文字
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* 格式预览说明 */}
+                  <div className="mt-4 p-3 bg-blue-50 rounded-lg">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Eye className="h-4 w-4 text-blue-600" />
+                      <span className="text-sm font-medium text-blue-900">格式预览</span>
+                    </div>
+                    <div className="text-sm text-blue-800">
+                      <span className="font-mono bg-white px-2 py-1 rounded border">
+                        "{prefixText || '[前缀]'}" + 原内容 + "{suffixText || '[后缀]'}"
+                      </span>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            {/* 批量替换功能 */}
+            <TabsContent value="replace" className="space-y-4">
+              <Card>
+                <CardContent className="p-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <Label htmlFor="find-input" className="text-sm font-medium">
+                        查找内容
+                      </Label>
+                      <Input
+                        id="find-input"
+                        value={findText}
+                        onChange={(e) => setFindText(e.target.value)}
+                        placeholder="输入要查找的字符串（支持空格）"
+                        className="mt-1"
+                      />
+                      <p className="text-xs text-gray-500 mt-1">
+                        要被替换的字符串，支持精确匹配包括空格
+                      </p>
+                    </div>
+
+                    <div>
+                      <Label htmlFor="replace-input" className="text-sm font-medium">
+                        替换为
+                      </Label>
+                      <Input
+                        id="replace-input"
+                        value={replaceText}
+                        onChange={(e) => setReplaceText(e.target.value)}
+                        placeholder="替换后的内容（留空表示删除）"
+                        className="mt-1"
+                      />
+                      <p className="text-xs text-gray-500 mt-1">
+                        新的字符串内容，留空表示删除查找到的内容
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* 替换预览说明 */}
+                  <div className="mt-4 p-3 bg-green-50 rounded-lg">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Replace className="h-4 w-4 text-green-600" />
+                      <span className="text-sm font-medium text-green-900">替换规则</span>
+                    </div>
+                    <div className="text-sm text-green-800 flex items-center gap-2">
+                      <span className="font-mono bg-white px-2 py-1 rounded border">
+                        "{findText || '[查找内容]'}"
+                      </span>
+                      <ArrowRight className="h-3 w-3" />
+                      <span className="font-mono bg-white px-2 py-1 rounded border">
+                        "{replaceText || '[空]'}"
+                      </span>
+                    </div>
+                    <p className="text-xs mt-2">
+                      支持将空格替换为空字符串，或任意字符串的精确替换
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+            </TabsContent>
+          </Tabs>
 
           {/* 预览区域 */}
           <div>
@@ -182,18 +302,19 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
             </Button>
             <Button 
               onClick={handleApply}
-              disabled={!prefixText && !suffixText}
+              disabled={!canApply()}
               className="flex items-center gap-2"
             >
               <Check className="h-4 w-4" />
-              应用到整列 ({totalRows} 行)
+              应用到整列 ({totalRows} 行) - {getOperationDescription()}
             </Button>
           </div>
 
           {/* 提示信息 */}
           <div className="text-xs text-gray-500 bg-gray-50 p-3 rounded-lg">
             <p>• 此操作将修改该列的所有 {totalRows} 行数据</p>
-            <p>• 如果前缀和后缀都为空，则不会进行任何修改</p>
+            <p>• 前后缀功能：如果前缀和后缀都为空，则不会进行任何修改</p>
+            <p>• 批量替换功能：支持将空格替换为空字符串，或任意字符串的精确替换</p>
             <p>• 修改后可以通过单元格编辑功能进行进一步调整</p>
           </div>
         </div>
