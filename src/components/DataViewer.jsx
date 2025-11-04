@@ -237,7 +237,7 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
     onDataChange(updatedData);
   };
 
-  // 处理列批量编辑应用 - 支持前后缀和批量替换
+  // 处理列批量编辑应用 - 支持前后缀和批量替换，包括 \n 转换
   const handleColumnBatchEdit = (columnName, operationType, params) => {
     if (!onDataChange) return;
 
@@ -255,7 +255,7 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
         }
       });
     } else if (operationType === 'replace') {
-      // 批量替换功能
+      // 批量替换功能，支持 \n 转换为真正的换行符
       const { findText, replaceText } = params;
       if (findText === '') return;
       
@@ -263,6 +263,7 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
         if (row[columnName] !== undefined) {
           const originalContent = String(row[columnName] || '');
           // 使用 split 和 join 进行精确替换，支持空格等特殊字符
+          // replaceText 已经在 ColumnBatchEditDialog 中处理过 \n 转换
           row[columnName] = originalContent.split(findText).join(replaceText);
         }
       });
@@ -501,7 +502,7 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
                           className="px-4 py-3 text-sm text-gray-900 border-r min-w-[150px] max-w-[200px] cursor-pointer hover:bg-blue-50 transition-colors"
                           onClick={() => handleCellClick(row[column], row.__rowIndex, column, colIndex)}
                         >
-                          <div className="truncate">
+                          <div className="truncate whitespace-pre-wrap">
                             {row[column] !== null && row[column] !== undefined && row[column] !== '' ? 
                               String(row[column]) : 
                               <span className="text-gray-400 italic">空</span>

@@ -23,6 +23,11 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
   
   const [previewData, setPreviewData] = useState([]);
 
+  // 处理替换文本，支持 \n 转换为真正的换行符
+  const processReplaceText = (text) => {
+    return text.replace(/\\n/g, '\n');
+  };
+
   // 当对话框打开时，生成预览数据
   useEffect(() => {
     if (isOpen && sampleData && sampleData.length > 0) {
@@ -37,8 +42,9 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
         } else {
           // 批量替换模式
           if (findText) {
-            // 支持空格替换为空字符串的情况
-            newContent = String(originalContent).split(findText).join(replaceText);
+            // 支持空格替换为空字符串的情况，以及 \n 转换为真正的换行符
+            const processedReplaceText = processReplaceText(replaceText);
+            newContent = String(originalContent).split(findText).join(processedReplaceText);
           } else {
             newContent = originalContent;
           }
@@ -71,7 +77,9 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
       if (activeTab === 'prefix') {
         onApply(columnName, 'prefix', { prefixText, suffixText });
       } else {
-        onApply(columnName, 'replace', { findText, replaceText });
+        // 处理替换文本，支持 \n 转换
+        const processedReplaceText = processReplaceText(replaceText);
+        onApply(columnName, 'replace', { findText, replaceText: processedReplaceText });
       }
     }
     handleClose();
@@ -91,7 +99,8 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
     if (activeTab === 'prefix') {
       return `添加前缀"${prefixText}"和后缀"${suffixText}"`;
     } else {
-      return `将"${findText}"替换为"${replaceText}"`;
+      const processedReplaceText = processReplaceText(replaceText);
+      return `将"${findText}"替换为"${processedReplaceText}"`;
     }
   };
 
@@ -205,11 +214,11 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
                         id="replace-input"
                         value={replaceText}
                         onChange={(e) => setReplaceText(e.target.value)}
-                        placeholder="替换后的内容（留空表示删除）"
+                        placeholder="替换后的内容（留空表示删除，支持\n表示换行）"
                         className="mt-1"
                       />
                       <p className="text-xs text-gray-500 mt-1">
-                        新的字符串内容，留空表示删除查找到的内容
+                        新的字符串内容，留空表示删除查找到的内容，支持 \n 表示换行符
                       </p>
                     </div>
                   </div>
@@ -226,11 +235,11 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
                       </span>
                       <ArrowRight className="h-3 w-3" />
                       <span className="font-mono bg-white px-2 py-1 rounded border">
-                        "{replaceText || '[空]'}"
+                        "{processReplaceText(replaceText) || '[空]'}"
                       </span>
                     </div>
                     <p className="text-xs mt-2">
-                      支持将空格替换为空字符串，或任意字符串的精确替换
+                      支持将空格替换为空字符串，或任意字符串的精确替换。输入 \n 将转换为真正的换行符
                     </p>
                   </div>
                 </CardContent>
@@ -263,7 +272,7 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
                           <div>
                             <div className="text-xs font-medium text-gray-500 mb-1">原始内容:</div>
                             <div className="text-sm bg-gray-50 p-2 rounded min-h-[2rem] flex items-center">
-                              <span className="break-words">
+                              <span className="break-words whitespace-pre-wrap">
                                 {item.originalContent !== null && 
                                  item.originalContent !== undefined && 
                                  item.originalContent !== '' ? 
@@ -277,7 +286,7 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
                           <div>
                             <div className="text-xs font-medium text-gray-500 mb-1">编辑后:</div>
                             <div className="text-sm bg-green-50 p-2 rounded min-h-[2rem] flex items-center border border-green-200">
-                              <span className="break-words">
+                              <span className="break-words whitespace-pre-wrap">
                                 {item.newContent}
                               </span>
                             </div>
@@ -315,6 +324,7 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
             <p>• 此操作将修改该列的所有 {totalRows} 行数据</p>
             <p>• 前后缀功能：如果前缀和后缀都为空，则不会进行任何修改</p>
             <p>• 批量替换功能：支持将空格替换为空字符串，或任意字符串的精确替换</p>
+            <p>• 支持 \n 转换：在替换文本中输入 \n 将自动转换为真正的换行符</p>
             <p>• 修改后可以通过单元格编辑功能进行进一步调整</p>
           </div>
         </div>
