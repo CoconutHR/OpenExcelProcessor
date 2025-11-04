@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ExcelUploader from '@/components/ExcelUploader';
 import DataViewer from '@/components/DataViewer';
+import DataExtractor from '@/components/DataExtractor';
 import RangeSelector from '@/components/RangeSelector';
 
 const Index = () => {
@@ -43,7 +44,7 @@ const Index = () => {
             <h1 className="text-4xl font-bold text-gray-900">Excel 数据解析器</h1>
           </div>
           <p className="text-xl text-gray-600 max-w-2xl mx-auto">
-            上传您的 Excel 文件，智能解析表格数据，支持在线编辑、筛选和范围选择
+            上传您的 Excel 文件，智能解析表格数据，支持在线编辑、筛选、范围选择和数据提取
           </p>
         </div>
 
@@ -73,10 +74,10 @@ const Index = () => {
             <Card className="text-center hover:shadow-lg transition-shadow">
               <CardHeader>
                 <Settings className="h-8 w-8 text-purple-600 mx-auto mb-2" />
-                <CardTitle className="text-lg">智能筛选</CardTitle>
+                <CardTitle className="text-lg">智能提取</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-gray-600">多种筛选条件，精确控制显示内容</p>
+                <p className="text-gray-600">键值对解析和关键字提取，智能分析数据内容</p>
               </CardContent>
             </Card>
           </div>
@@ -91,7 +92,8 @@ const Index = () => {
               </CardContent>
             </Card>
           ) : (
-            <div className="w-full">
+            <div className="w-full space-y-6">
+              {/* 数据预览区域 */}
               <Card>
                 <CardHeader className="flex flex-row items-center justify-between">
                   <div>
@@ -123,6 +125,13 @@ const Index = () => {
                   />
                 </CardContent>
               </Card>
+
+              {/* 数据提取区域 */}
+              <DataExtractor 
+                data={excelData}
+                onDataChange={handleDataChange}
+                selectedRange={selectedRange}
+              />
             </div>
           )}
         </div>

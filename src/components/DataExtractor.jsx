@@ -1,0 +1,414 @@
+import React, { useState, useMemo } from 'react';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Badge } from '@/components/ui/badge';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Checkbox } from '@/components/ui/checkbox';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Separator } from '@/components/ui/separator';
+import { 
+  Search, 
+  Key, 
+  FileText, 
+  Plus, 
+  X, 
+  Check, 
+  Copy,
+  Download,
+  ArrowRight,
+  Settings
+} from 'lucide-react';
+
+const DataExtractor = ({ data, onDataChange, selectedRange }) => {
+  const [extractionType, setExtractionType] = useState('keyvalue');
+  const [selectedCell, setSelectedCell] = useState(null);
+  const [selectedColumn, setSelectedColumn] = useState('');
+  const [keywordInput, setKeywordInput] = useState('');
+  const [extractedKeyValues, setExtractedKeyValues] = useState([]);
+  const [selectedKeys, setSelectedKeys] = useState([]);
+  const [newColumnName, setNewColumnName] = useState('');
+
+  // 获取可用的列
+  const availableColumns = useMemo(() => {
+    if (!data || data.length === 0) return [];
+    return Object.keys(data[0]).filter(key => key !== '__rowIndex');
+  }, [data]);
+
+  // 获取显示的数据（根据选中范围）
+  const displayData = useMemo(() => {
+    if (!data || !selectedRange) return [];
+    const { startRow, endRow } = selectedRange;
+    return data.slice(startRow, endRow + 1);
+  }, [data, selectedRange]);
+
+  // 解析键值对
+  const parseKeyValuePairs = (content) => {
+    if (!content) return [];
+    
+    const text = String(content);
+    const keyValuePairs = [];
+    
+    // 匹配 {key:value} 格式
+    const regex = /\{([^:}]+):([^}]*)\}/g;
+    let match;
+    
+    while ((match = regex.exec(text)) !== null) {
+      const key = match[1].trim();
+      const value = match[2].trim();
+      keyValuePairs.push({ key, value, original: match[0] });
+    }
+    
+    return keyValuePairs;
+  };
+
+  // 按行关键字解析
+  const parseByLineKeywords = (content, keywords) => {
+    if (!content || !keywords) return '';
+    
+    const text = String(content);
+    const lines = text.split('\n');
+    const keywordList = keywords.split(',').map(k => k.trim().toLowerCase()).filter(k => k);
+    
+    const matchedLines = lines.filter(line => {
+      const lowerLine = line.toLowerCase();
+      return keywordList.some(keyword => lowerLine.includes(keyword));
+    });
+    
+    return matchedLines.join('\n');
+  };
+
+  // 处理单元格选择（键值对模式）
+  const handleCellSelect = (rowIndex, columnName) => {
+    const cellContent = data[rowIndex][columnName];
+    const keyValues = parseKeyValuePairs(cellContent);
+    
+    setSelectedCell({ rowIndex, columnName, content: cellContent });
+    setExtractedKeyValues(keyValues);
+    setSelectedKeys([]);
+    setNewColumnName('');
+  };
+
+  // 处理键选择
+  const handleKeySelection = (key, checked) => {
+    if (checked) {
+      setSelectedKeys(prev => [...prev, key]);
+    } else {
+      setSelectedKeys(prev => prev.filter(k => k !== key));
+    }
+  };
+
+  // 应用键值对提取到整列
+  const applyKeyValueExtraction = () => {
+    if (!selectedCell || selectedKeys.length === 0 || !newColumnName.trim()) {
+      alert('请选择要提取的键并输入新列名');
+      return;
+    }
+
+    const { columnName } = selectedCell;
+    const updatedData = [...data];
+    
+    // 为每一行添加新列
+    updatedData.forEach(row => {
+      const cellContent = row[columnName];
+      const keyValues = parseKeyValuePairs(cellContent);
+      
+      // 提取选中的键值对
+      const extractedValues = selectedKeys.map(selectedKey => {
+        const found = keyValues.find(kv => kv.key === selectedKey);
+        return found ? `${found.key}:${found.value}` : '';
+      }).filter(v => v).join('; ');
+      
+      row[newColumnName.trim()] = extractedValues;
+    });
+
+    onDataChange(updatedData);
+    
+    // 重置状态
+    setSelectedCell(null);
+    setExtractedKeyValues([]);
+    setSelectedKeys([]);
+    setNewColumnName('');
+  };
+
+  // 应用关键字提取到整列
+  const applyKeywordExtraction = () => {
+    if (!selectedColumn || !keywordInput.trim() || !newColumnName.trim()) {
+      alert('请选择列、输入关键词并设置新列名');
+      return;
+    }
+
+    const updatedData = [...data];
+    
+    // 为每一行添加新列
+    updatedData.forEach(row => {
+      const cellContent = row[selectedColumn];
+      const extractedContent = parseByLineKeywords(cellContent, keywordInput);
+      row[newColumnName.trim()] = extractedContent;
+    });
+
+    onDataChange(updatedData);
+    
+    // 重置状态
+    setSelectedColumn('');
+    setKeywordInput('');
+    setNewColumnName('');
+  };
+
+  // 预览关键字提取结果
+  const previewKeywordExtraction = () => {
+    if (!selectedColumn || !keywordInput.trim()) return [];
+    
+    return displayData.slice(0, 3).map(row => {
+      const cellContent = row[selectedColumn];
+      const extractedContent = parseByLineKeywords(cellContent, keywordInput);
+      return {
+        original: cellContent,
+        extracted: extractedContent,
+        rowIndex: row.__rowIndex || 0
+      };
+    });
+  };
+
+  return (
+    <Card className="w-full">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Search className="h-5 w-5" />
+          数据提取工具
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <Tabs value={extractionType} onValueChange={setExtractionType}>
+          <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="keyvalue" className="flex items-center gap-2">
+              <Key className="h-4 w-4" />
+              键值对解析
+            </TabsTrigger>
+            <TabsTrigger value="keyword" className="flex items-center gap-2">
+              <FileText className="h-4 w-4" />
+              行关键字解析
+            </TabsTrigger>
+          </TabsList>
+
+          {/* 键值对解析 */}
+          <TabsContent value="keyvalue" className="space-y-6">
+            <div>
+              <h3 className="text-lg font-medium mb-3">键值对解析</h3>
+              <p className="text-sm text-gray-600 mb-4">
+                选择包含 {'{键:值}'} 格式数据的单元格，系统将自动解析并让您选择要提取的键值对
+              </p>
+
+              {/* 数据表格 - 用于选择单元格 */}
+              <div className="border rounded-lg mb-4">
+                <div className="p-3 bg-gray-50 border-b">
+                  <h4 className="font-medium">点击单元格进行键值对解析</h4>
+                </div>
+                <ScrollArea className="h-64">
+                  <table className="w-full">
+                    <thead>
+                      <tr className="border-b bg-gray-50">
+                        <th className="px-3 py-2 text-left text-sm font-medium">行号</th>
+                        {availableColumns.map(col => (
+                          <th key={col} className="px-3 py-2 text-left text-sm font-medium min-w-[150px]">
+                            {col}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {displayData.map((row, index) => (
+                        <tr key={row.__rowIndex || index} className="border-b hover:bg-gray-50">
+                          <td className="px-3 py-2 text-sm font-medium">
+                            {(row.__rowIndex || 0) + 1}
+                          </td>
+                          {availableColumns.map(col => (
+                            <td
+                              key={col}
+                              className={`px-3 py-2 text-sm cursor-pointer hover:bg-blue-50 transition-colors ${
+                                selectedCell?.rowIndex === (row.__rowIndex || index) && 
+                                selectedCell?.columnName === col ? 'bg-blue-100' : ''
+                              }`}
+                              onClick={() => handleCellSelect(row.__rowIndex || index, col)}
+                            >
+                              <div className="truncate max-w-[200px]">
+                                {row[col] ? String(row[col]).substring(0, 50) + (String(row[col]).length > 50 ? '...' : '') : ''}
+                              </div>
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </ScrollArea>
+              </div>
+
+              {/* 解析结果 */}
+              {selectedCell && (
+                <div className="space-y-4">
+                  <div className="p-4 bg-blue-50 rounded-lg">
+                    <h4 className="font-medium mb-2">
+                      已选择: 第 {selectedCell.rowIndex + 1} 行，{selectedCell.columnName} 列
+                    </h4>
+                    <p className="text-sm text-gray-600">
+                      解析到 {extractedKeyValues.length} 个键值对
+                    </p>
+                  </div>
+
+                  {extractedKeyValues.length > 0 && (
+                    <div>
+                      <h4 className="font-medium mb-3">选择要提取的键值对:</h4>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
+                        {extractedKeyValues.map((kv, index) => (
+                          <div key={index} className="flex items-start space-x-2 p-3 border rounded-lg">
+                            <Checkbox
+                              id={`key-${index}`}
+                              checked={selectedKeys.includes(kv.key)}
+                              onCheckedChange={(checked) => handleKeySelection(kv.key, checked)}
+                            />
+                            <div className="flex-1 min-w-0">
+                              <label htmlFor={`key-${index}`} className="cursor-pointer">
+                                <div className="font-medium text-sm">{kv.key}</div>
+                                <div className="text-xs text-gray-600 truncate">{kv.value}</div>
+                              </label>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {selectedKeys.length > 0 && (
+                        <div className="space-y-3">
+                          <div>
+                            <Label htmlFor="new-column-name">新列名称</Label>
+                            <Input
+                              id="new-column-name"
+                              value={newColumnName}
+                              onChange={(e) => setNewColumnName(e.target.value)}
+                              placeholder="输入新列的名称"
+                              className="mt-1"
+                            />
+                          </div>
+                          <Button 
+                            onClick={applyKeyValueExtraction}
+                            disabled={!newColumnName.trim()}
+                            className="w-full"
+                          >
+                            <Plus className="h-4 w-4 mr-2" />
+                            应用到整列 ({selectedKeys.length} 个键)
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {extractedKeyValues.length === 0 && (
+                    <div className="p-4 bg-yellow-50 rounded-lg">
+                      <p className="text-sm text-yellow-800">
+                        未在此单元格中找到 {'{键:值}'} 格式的数据
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </TabsContent>
+
+          {/* 行关键字解析 */}
+          <TabsContent value="keyword" className="space-y-6">
+            <div>
+              <h3 className="text-lg font-medium mb-3">行关键字解析</h3>
+              <p className="text-sm text-gray-600 mb-4">
+                选择要解析的列，输入关键词（用逗号分隔），系统将提取包含这些关键词的行
+              </p>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                <div>
+                  <Label htmlFor="column-select">选择列</Label>
+                  <Select value={selectedColumn} onValueChange={setSelectedColumn}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="选择要解析的列" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {availableColumns.map(col => (
+                        <SelectItem key={col} value={col}>
+                          {col}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div>
+                  <Label htmlFor="keywords">关键词</Label>
+                  <Input
+                    id="keywords"
+                    value={keywordInput}
+                    onChange={(e) => setKeywordInput(e.target.value)}
+                    placeholder="输入关键词，用逗号分隔"
+                  />
+                </div>
+              </div>
+
+              {/* 预览结果 */}
+              {selectedColumn && keywordInput && (
+                <div className="space-y-4">
+                  <div>
+                    <h4 className="font-medium mb-3">预览结果 (前3行):</h4>
+                    <div className="space-y-3">
+                      {previewKeywordExtraction().map((preview, index) => (
+                        <div key={index} className="border rounded-lg p-3">
+                          <div className="text-sm text-gray-600 mb-2">
+                            第 {preview.rowIndex + 1} 行
+                          </div>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div>
+                              <div className="text-xs font-medium text-gray-500 mb-1">原始内容:</div>
+                              <div className="text-sm bg-gray-50 p-2 rounded max-h-20 overflow-y-auto">
+                                {preview.original ? String(preview.original).substring(0, 200) + 
+                                  (String(preview.original).length > 200 ? '...' : '') : '空'}
+                              </div>
+                            </div>
+                            <div>
+                              <div className="text-xs font-medium text-gray-500 mb-1">提取结果:</div>
+                              <div className="text-sm bg-green-50 p-2 rounded max-h-20 overflow-y-auto">
+                                {preview.extracted || '无匹配内容'}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <Label htmlFor="keyword-column-name">新列名称</Label>
+                    <Input
+                      id="keyword-column-name"
+                      value={newColumnName}
+                      onChange={(e) => setNewColumnName(e.target.value)}
+                      placeholder="输入新列的名称"
+                      className="mt-1"
+                    />
+                  </div>
+
+                  <Button 
+                    onClick={applyKeywordExtraction}
+                    disabled={!newColumnName.trim()}
+                    className="w-full"
+                  >
+                    <Plus className="h-4 w-4 mr-2" />
+                    应用关键字提取到整列
+                  </Button>
+                </div>
+              )}
+            </div>
+          </TabsContent>
+        </Tabs>
+      </CardContent>
+    </Card>
+  );
+};
+
+export default DataExtractor;
