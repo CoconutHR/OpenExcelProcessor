@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { X, Plus, Filter } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 
-const DataFilter = ({ columns, filters, onFiltersChange }) => {
+const DataFilter = ({ columns, filters, onFiltersChange, isEmbedded = false }) => {
   const [isOpen, setIsOpen] = useState(false);
 
   const filterTypes = [
@@ -49,6 +49,101 @@ const DataFilter = ({ columns, filters, onFiltersChange }) => {
     return !['not_empty', 'empty'].includes(type);
   };
 
+  // 如果是嵌入模式，直接返回内容，不包装在 Collapsible 中
+  if (isEmbedded) {
+    return (
+      <div>
+        <div className="flex items-center justify-between mb-4">
+          <h4 className="font-medium">筛选条件</h4>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={addFilter}>
+              <Plus className="h-3 w-3 mr-1" />
+              添加条件
+            </Button>
+            {filters.length > 0 && (
+              <Button variant="outline" size="sm" onClick={clearAllFilters}>
+                清空全部
+              </Button>
+            )}
+          </div>
+        </div>
+        
+        {filters.length === 0 ? (
+          <div className="text-center py-4 text-gray-500">
+            <p>暂无筛选条件，点击"添加条件"开始筛选</p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {filters.map((filter, index) => (
+              <div key={filter.id} className="flex items-end gap-3 p-3 border rounded-lg">
+                <div className="flex-1 grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div>
+                    <Label className="text-sm">列</Label>
+                    <Select
+                      value={filter.column}
+                      onValueChange={(value) => updateFilter(filter.id, 'column', value)}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="选择列" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {columns.map(col => (
+                          <SelectItem key={col} value={col}>
+                            {col}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  
+                  <div>
+                    <Label className="text-sm">条件</Label>
+                    <Select
+                      value={filter.type}
+                      onValueChange={(value) => updateFilter(filter.id, 'type', value)}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="选择条件" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {filterTypes.map(type => (
+                          <SelectItem key={type.value} value={type.value}>
+                            {type.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  
+                  {needsValue(filter.type) && (
+                    <div>
+                      <Label className="text-sm">值</Label>
+                      <Input
+                        value={filter.value}
+                        onChange={(e) => updateFilter(filter.id, 'value', e.target.value)}
+                        placeholder="输入筛选值"
+                      />
+                    </div>
+                  )}
+                </div>
+                
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => removeFilter(filter.id)}
+                  className="flex-shrink-0"
+                >
+                  <X className="h-3 w-3" />
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // 独立模式，保持原有的 Collapsible 结构
   return (
     <Collapsible open={isOpen} onOpenChange={setIsOpen}>
       <CollapsibleTrigger asChild>

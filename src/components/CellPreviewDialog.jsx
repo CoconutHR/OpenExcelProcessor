@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Badge } from '@/components/ui/badge';
-import { Copy, X, Edit, Check } from 'lucide-react';
+import { Copy, Edit, Check, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -43,18 +43,22 @@ const CellPreviewDialog = ({ isOpen, onClose, cellData, onSave }) => {
     }
   };
 
-  const handleSaveContent = () => {
-    if (onSave) {
+  // 自动保存内容 - 当输入框失去焦点或按回车时
+  const handleAutoSaveContent = () => {
+    if (onSave && editContent !== (content || '')) {
       onSave('content', rowIndex, columnName, editContent);
     }
     setIsEditingContent(false);
   };
 
-  const handleSaveColumnName = () => {
+  // 自动保存列名 - 当输入框失去焦点或按回车时
+  const handleAutoSaveColumnName = () => {
     if (onSave && editColumnName.trim() && editColumnName !== columnName) {
       // 检查新列名是否已存在
       if (allColumns && allColumns.includes(editColumnName.trim())) {
         alert('列名已存在，请使用其他名称');
+        setEditColumnName(columnName || '');
+        setIsEditingColumn(false);
         return;
       }
       onSave('column', rowIndex, columnName, editColumnName.trim());
@@ -76,9 +80,9 @@ const CellPreviewDialog = ({ isOpen, onClose, cellData, onSave }) => {
     if (e.key === 'Enter') {
       e.preventDefault();
       if (type === 'content') {
-        handleSaveContent();
+        handleAutoSaveContent();
       } else if (type === 'column') {
-        handleSaveColumnName();
+        handleAutoSaveColumnName();
       }
     } else if (e.key === 'Escape') {
       e.preventDefault();
@@ -90,27 +94,26 @@ const CellPreviewDialog = ({ isOpen, onClose, cellData, onSave }) => {
     }
   };
 
+  // 实时保存内容变化
+  const handleContentChange = (e) => {
+    setEditContent(e.target.value);
+  };
+
+  const handleColumnNameChange = (e) => {
+    setEditColumnName(e.target.value);
+  };
+
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="max-w-2xl max-h-[80vh]">
         <DialogHeader>
-          <DialogTitle className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span>单元格预览与编辑</span>
-              {position && (
-                <Badge variant="outline">
-                  第 {position.row} 行，第 {position.col} 列
-                </Badge>
-              )}
-            </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={onClose}
-              className="h-6 w-6 p-0"
-            >
-              <X className="h-4 w-4" />
-            </Button>
+          <DialogTitle className="flex items-center gap-2">
+            <span>单元格预览与编辑</span>
+            {position && (
+              <Badge variant="outline">
+                第 {position.row} 行，第 {position.col} 列
+              </Badge>
+            )}
           </DialogTitle>
         </DialogHeader>
 
@@ -131,14 +134,15 @@ const CellPreviewDialog = ({ isOpen, onClose, cellData, onSave }) => {
                     <Input
                       ref={columnInputRef}
                       value={editColumnName}
-                      onChange={(e) => setEditColumnName(e.target.value)}
+                      onChange={handleColumnNameChange}
                       onKeyDown={(e) => handleKeyDown(e, 'column')}
+                      onBlur={handleAutoSaveColumnName}
                       className="text-sm"
                     />
                     <Button
                       size="sm"
                       variant="ghost"
-                      onClick={handleSaveColumnName}
+                      onClick={handleAutoSaveColumnName}
                       className="h-8 w-8 p-0"
                     >
                       <Check className="h-3 w-3 text-green-600" />
@@ -162,7 +166,7 @@ const CellPreviewDialog = ({ isOpen, onClose, cellData, onSave }) => {
                   </div>
                 )}
               </div>
-              <p className="text-xs text-gray-500 mt-1">双击编辑列名</p>
+              <p className="text-xs text-gray-500 mt-1">双击编辑列名，输入完成后自动保存</p>
             </div>
           </div>
 
@@ -200,7 +204,17 @@ const CellPreviewDialog = ({ isOpen, onClose, cellData, onSave }) => {
                   <textarea
                     ref={contentInputRef}
                     value={editContent}
-                    onChange={(e) => setEditContent(e.target.value)}
+                    onChange={handleContentChange}
+                    onBlur={handleAutoSaveContent}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && e.ctrlKey) {
+                        e.preventDefault();
+                        handleAutoSaveContent();
+                      } else if (e.key === 'Escape') {
+                        e.preventDefault();
+                        handleCancelContentEdit();
+                      }
+                    }}
                     className="w-full h-64 p-4 text-sm resize-none border-none outline-none rounded-lg"
                     placeholder="输入单元格内容..."
                   />
@@ -215,11 +229,14 @@ const CellPreviewDialog = ({ isOpen, onClose, cellData, onSave }) => {
                   </Button>
                   <Button
                     size="sm"
-                    onClick={handleSaveContent}
+                    onClick={handleAutoSaveContent}
                   >
                     保存
                   </Button>
                 </div>
+                <p className="text-xs text-gray-500">
+                  提示：输入完成后点击其他区域自动保存，或按 Ctrl+Enter 保存，按 Esc 取消
+                </p>
               </div>
             ) : (
               <ScrollArea className="h-64 w-full border rounded-lg">
@@ -240,7 +257,7 @@ const CellPreviewDialog = ({ isOpen, onClose, cellData, onSave }) => {
               </ScrollArea>
             )}
             {!isEditingContent && (
-              <p className="text-xs text-gray-500 mt-1">双击内容区域编辑</p>
+              <p className="text-xs text-gray-500 mt-1">双击内容区域编辑，输入完成后自动保存</p>
             )}
           </div>
 

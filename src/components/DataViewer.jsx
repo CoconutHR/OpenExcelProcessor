@@ -17,6 +17,7 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
   const [visibleColumns, setVisibleColumns] = useState({});
   const [isColumnSettingsOpen, setIsColumnSettingsOpen] = useState(false);
   const [isRangeSettingsOpen, setIsRangeSettingsOpen] = useState(false);
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [filters, setFilters] = useState([]);
 
   // 获取所有可用的列
@@ -225,18 +226,59 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
         </div>
       </div>
 
-      {/* 控制按钮区域 */}
-      <div className="flex flex-wrap gap-2">
+      {/* 控制按钮区域 - 使用固定宽度确保位置稳定 */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
         {/* 行显示设置按钮 */}
+        <div className="w-full">
+          <Collapsible open={isRangeSettingsOpen} onOpenChange={setIsRangeSettingsOpen}>
+            <CollapsibleTrigger asChild>
+              <Button variant="outline" className="w-full flex items-center justify-center gap-2">
+                <Settings2 className="h-4 w-4" />
+                行显示设置
+              </Button>
+            </CollapsibleTrigger>
+          </Collapsible>
+        </div>
+
+        {/* 列显示设置按钮 */}
+        <div className="w-full">
+          <Collapsible open={isColumnSettingsOpen} onOpenChange={setIsColumnSettingsOpen}>
+            <CollapsibleTrigger asChild>
+              <Button variant="outline" className="w-full flex items-center justify-center gap-2">
+                <Eye className="h-4 w-4" />
+                列显示设置
+                <span className="text-xs text-gray-500">
+                  ({visibleColumnsList.length}/{allColumns.length})
+                </span>
+              </Button>
+            </CollapsibleTrigger>
+          </Collapsible>
+        </div>
+
+        {/* 数据筛选按钮 */}
+        <div className="w-full">
+          <Collapsible open={isFilterOpen} onOpenChange={setIsFilterOpen}>
+            <CollapsibleTrigger asChild>
+              <Button variant="outline" className="w-full flex items-center justify-center gap-2">
+                <Filter className="h-4 w-4" />
+                数据筛选
+                {filters.length > 0 && (
+                  <Badge variant="secondary" className="ml-1">
+                    {filters.length}
+                  </Badge>
+                )}
+              </Button>
+            </CollapsibleTrigger>
+          </Collapsible>
+        </div>
+      </div>
+
+      {/* 折叠内容区域 */}
+      <div className="space-y-2">
+        {/* 行显示设置内容 */}
         <Collapsible open={isRangeSettingsOpen} onOpenChange={setIsRangeSettingsOpen}>
-          <CollapsibleTrigger asChild>
-            <Button variant="outline" className="flex items-center gap-2">
-              <Settings2 className="h-4 w-4" />
-              行显示设置
-            </Button>
-          </CollapsibleTrigger>
           <CollapsibleContent>
-            <Card className="mt-2">
+            <Card>
               <CardContent className="p-4">
                 <RangeSelector
                   data={data}
@@ -248,19 +290,10 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
           </CollapsibleContent>
         </Collapsible>
 
-        {/* 列显示设置按钮 */}
+        {/* 列显示设置内容 */}
         <Collapsible open={isColumnSettingsOpen} onOpenChange={setIsColumnSettingsOpen}>
-          <CollapsibleTrigger asChild>
-            <Button variant="outline" className="flex items-center gap-2">
-              <Eye className="h-4 w-4" />
-              列显示设置
-              <span className="text-xs text-gray-500">
-                ({visibleColumnsList.length}/{allColumns.length})
-              </span>
-            </Button>
-          </CollapsibleTrigger>
           <CollapsibleContent>
-            <Card className="mt-2">
+            <Card>
               <CardContent className="p-4">
                 <div className="flex items-center justify-between mb-4">
                   <h4 className="font-medium">选择要显示的列</h4>
@@ -295,12 +328,21 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
           </CollapsibleContent>
         </Collapsible>
 
-        {/* 数据筛选按钮 */}
-        <DataFilter
-          columns={allColumns}
-          filters={filters}
-          onFiltersChange={setFilters}
-        />
+        {/* 数据筛选内容 */}
+        <Collapsible open={isFilterOpen} onOpenChange={setIsFilterOpen}>
+          <CollapsibleContent>
+            <Card>
+              <CardContent className="p-4">
+                <DataFilter
+                  columns={allColumns}
+                  filters={filters}
+                  onFiltersChange={setFilters}
+                  isEmbedded={true}
+                />
+              </CardContent>
+            </Card>
+          </CollapsibleContent>
+        </Collapsible>
       </div>
 
       {/* 数据表格 - 支持水平滚动 */}
