@@ -255,7 +255,7 @@ const CellPreviewDialog = ({ isOpen, onClose, cellData, onSave }) => {
                   onDoubleClick={() => setIsEditingContent(true)}
                 >
                   {currentContent !== null && currentContent !== undefined && currentContent !== '' ? (
-                    <div className="whitespace-pre-wrap break-words text-sm">
+                    <div className="whitespace-pre-wrap break-words break-all text-sm leading-relaxed">
                       {String(currentContent)}
                     </div>
                   ) : (
