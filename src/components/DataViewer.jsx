@@ -1,9 +1,14 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Eye } from 'lucide-react';
+import CellContentDialog from '@/components/CellContentDialog';
 
 const DataViewer = ({ data, range }) => {
+  const [selectedCell, setSelectedCell] = useState(null);
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+
   const displayData = useMemo(() => {
     if (!data || data.length === 0) return [];
 
@@ -30,6 +35,24 @@ const DataViewer = ({ data, range }) => {
     return Object.keys(displayData[0]).filter(key => key !== '__rowIndex');
   }, [displayData]);
 
+  const handleCellClick = (content, rowIndex, columnName, colIndex) => {
+    setSelectedCell({
+      content,
+      rowIndex,
+      columnName,
+      position: {
+        row: rowIndex + 1,
+        col: range.startCol + colIndex + 1
+      }
+    });
+    setIsDialogOpen(true);
+  };
+
+  const handleCloseDialog = () => {
+    setIsDialogOpen(false);
+    setSelectedCell(null);
+  };
+
   if (!data || data.length === 0) {
     return (
       <div className="text-center py-8 text-gray-500">
@@ -50,6 +73,10 @@ const DataViewer = ({ data, range }) => {
         </Badge>
         <Badge variant="secondary">
           显示列数: {columns.length}
+        </Badge>
+        <Badge variant="outline" className="flex items-center gap-1">
+          <Eye className="h-3 w-3" />
+          点击单元格查看详情
         </Badge>
       </div>
 
@@ -88,18 +115,20 @@ const DataViewer = ({ data, range }) => {
                   <td className="px-4 py-3 text-sm font-medium text-gray-600 border-r sticky left-0 bg-inherit z-10">
                     {row.__rowIndex + 1}
                   </td>
-                  {columns.map((column) => (
+                  {columns.map((column, colIndex) => (
                     <td
                       key={`${row.__rowIndex}-${column}`}
-                      className="px-4 py-3 text-sm text-gray-900 border-r"
+                      className="px-4 py-3 text-sm text-gray-900 border-r cursor-pointer hover:bg-blue-50 transition-colors"
+                      onClick={() => handleCellClick(row[column], row.__rowIndex, column, colIndex)}
+                      title="点击查看完整内容"
                     >
-                      <div className="max-w-[200px]">
-                        {row[column] !== null && row[column] !== undefined ? (
-                          <span className="break-words">
+                      <div className="max-w-[200px] h-6 overflow-hidden">
+                        {row[column] !== null && row[column] !== undefined && row[column] !== '' ? (
+                          <span className="truncate block leading-6">
                             {String(row[column])}
                           </span>
                         ) : (
-                          <span className="text-gray-400 italic">空</span>
+                          <span className="text-gray-400 italic leading-6">空</span>
                         )}
                       </div>
                     </td>
@@ -122,16 +151,22 @@ const DataViewer = ({ data, range }) => {
                   <Badge variant="outline">第 {row.__rowIndex + 1} 行</Badge>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {columns.map((column) => (
+                  {columns.map((column, colIndex) => (
                     <div key={column} className="space-y-1">
                       <label className="text-sm font-medium text-gray-600">
                         {column}
                       </label>
-                      <div className="p-2 bg-gray-50 rounded text-sm">
-                        {row[column] !== null && row[column] !== undefined ? (
-                          String(row[column])
+                      <div 
+                        className="p-2 bg-gray-50 rounded text-sm cursor-pointer hover:bg-blue-50 transition-colors h-10 overflow-hidden"
+                        onClick={() => handleCellClick(row[column], row.__rowIndex, column, colIndex)}
+                        title="点击查看完整内容"
+                      >
+                        {row[column] !== null && row[column] !== undefined && row[column] !== '' ? (
+                          <span className="truncate block leading-6">
+                            {String(row[column])}
+                          </span>
                         ) : (
-                          <span className="text-gray-400 italic">空</span>
+                          <span className="text-gray-400 italic leading-6">空</span>
                         )}
                       </div>
                     </div>
@@ -147,6 +182,13 @@ const DataViewer = ({ data, range }) => {
           )}
         </div>
       </div>
+
+      {/* 单元格内容查看对话框 */}
+      <CellContentDialog
+        isOpen={isDialogOpen}
+        onClose={handleCloseDialog}
+        cellData={selectedCell}
+      />
     </div>
   );
 };
