@@ -64,17 +64,20 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     return keyValuePairs;
   };
 
-  // 按行关键字解析
+  // 按行关键字解析 - 支持空格匹配
   const parseByLineKeywords = (content, keywords) => {
     if (!content || !keywords) return '';
     
     const text = String(content);
     const lines = text.split('\n');
-    const keywordList = keywords.split(',').map(k => k.trim().toLowerCase()).filter(k => k);
+    // 保持关键词的原始格式，包括空格
+    const keywordList = keywords.split(',').map(k => k.trim()).filter(k => k);
     
     const matchedLines = lines.filter(line => {
-      const lowerLine = line.toLowerCase();
-      return keywordList.some(keyword => lowerLine.includes(keyword));
+      return keywordList.some(keyword => {
+        // 直接进行字符串匹配，保持大小写敏感性和空格匹配
+        return line.includes(keyword);
+      });
     });
     
     return matchedLines.join('\n');
@@ -296,7 +299,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                             className="w-full"
                           >
                             <Plus className="h-4 w-4 mr-2" />
-                            应用到整列 ({selectedKeys.length} 个键)
+                            应用键值对解析规则到整列 ({selectedKeys.length} 个键)
                           </Button>
                         </div>
                       )}
@@ -320,7 +323,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
             <div>
               <h3 className="text-lg font-medium mb-3">行关键字解析</h3>
               <p className="text-sm text-gray-600 mb-4">
-                选择要解析的列，输入关键词（用逗号分隔），系统将提取包含这些关键词的行
+                选择要解析的列，输入关键词（用逗号分隔，支持空格匹配），系统将提取包含这些关键词的行
               </p>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
@@ -346,8 +349,11 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                     id="keywords"
                     value={keywordInput}
                     onChange={(e) => setKeywordInput(e.target.value)}
-                    placeholder="输入关键词，用逗号分隔"
+                    placeholder="输入关键词，用逗号分隔，支持空格"
                   />
+                  <p className="text-xs text-gray-500 mt-1">
+                    例如：商家 ,订单号,状态（支持精确匹配包含空格的关键词）
+                  </p>
                 </div>
               </div>
 
@@ -366,14 +372,18 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                             <div>
                               <div className="text-xs font-medium text-gray-500 mb-1">原始内容:</div>
                               <div className="text-sm bg-gray-50 p-2 rounded max-h-20 overflow-y-auto">
-                                {preview.original ? String(preview.original).substring(0, 200) + 
-                                  (String(preview.original).length > 200 ? '...' : '') : '空'}
+                                <div className="whitespace-pre-wrap">
+                                  {preview.original ? String(preview.original).substring(0, 200) + 
+                                    (String(preview.original).length > 200 ? '...' : '') : '空'}
+                                </div>
                               </div>
                             </div>
                             <div>
                               <div className="text-xs font-medium text-gray-500 mb-1">提取结果:</div>
                               <div className="text-sm bg-green-50 p-2 rounded max-h-20 overflow-y-auto">
-                                {preview.extracted || '无匹配内容'}
+                                <div className="whitespace-pre-wrap">
+                                  {preview.extracted || '无匹配内容'}
+                                </div>
                               </div>
                             </div>
                           </div>
@@ -399,7 +409,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                     className="w-full"
                   >
                     <Plus className="h-4 w-4 mr-2" />
-                    应用关键字提取到整列
+                    应用行关键字解析规则到整列
                   </Button>
                 </div>
               )}
