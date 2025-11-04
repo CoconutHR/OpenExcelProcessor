@@ -64,18 +64,18 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     return keyValuePairs;
   };
 
-  // 按行关键字解析 - 支持空格匹配
+  // 按行关键字解析 - 修复空格匹配问题
   const parseByLineKeywords = (content, keywords) => {
     if (!content || !keywords) return '';
     
     const text = String(content);
     const lines = text.split('\n');
-    // 保持关键词的原始格式，包括空格
-    const keywordList = keywords.split(',').map(k => k.trim()).filter(k => k);
+    // 保持关键词的原始格式，包括空格，不进行 trim 处理
+    const keywordList = keywords.split(',').map(k => k).filter(k => k !== '');
     
     const matchedLines = lines.filter(line => {
       return keywordList.some(keyword => {
-        // 直接进行字符串匹配，保持大小写敏感性和空格匹配
+        // 直接进行字符串匹配，保持精确匹配包括空格
         return line.includes(keyword);
       });
     });
@@ -204,48 +204,60 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                 选择包含 {'{键:值}'} 格式数据的单元格，系统将自动解析并让您选择要提取的键值对
               </p>
 
-              {/* 数据表格 - 用于选择单元格 */}
+              {/* 数据表格 - 用于选择单元格，添加水平滚动支持 */}
               <div className="border rounded-lg mb-4">
                 <div className="p-3 bg-gray-50 border-b">
                   <h4 className="font-medium">点击单元格进行键值对解析</h4>
+                  <p className="text-sm text-gray-500 mt-1">表格支持左右滑动查看所有列</p>
                 </div>
-                <ScrollArea className="h-64">
-                  <table className="w-full">
-                    <thead>
-                      <tr className="border-b bg-gray-50">
-                        <th className="px-3 py-2 text-left text-sm font-medium">行号</th>
-                        {availableColumns.map(col => (
-                          <th key={col} className="px-3 py-2 text-left text-sm font-medium min-w-[150px]">
-                            {col}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {displayData.map((row, index) => (
-                        <tr key={row.__rowIndex || index} className="border-b hover:bg-gray-50">
-                          <td className="px-3 py-2 text-sm font-medium">
-                            {(row.__rowIndex || 0) + 1}
-                          </td>
-                          {availableColumns.map(col => (
-                            <td
-                              key={col}
-                              className={`px-3 py-2 text-sm cursor-pointer hover:bg-blue-50 transition-colors ${
-                                selectedCell?.rowIndex === (row.__rowIndex || index) && 
-                                selectedCell?.columnName === col ? 'bg-blue-100' : ''
-                              }`}
-                              onClick={() => handleCellSelect(row.__rowIndex || index, col)}
-                            >
-                              <div className="truncate max-w-[200px]">
-                                {row[col] ? String(row[col]).substring(0, 50) + (String(row[col]).length > 50 ? '...' : '') : ''}
-                              </div>
-                            </td>
+                <div className="overflow-x-auto">
+                  <div className="min-w-full">
+                    <ScrollArea className="h-64">
+                      <table className="w-full border-collapse">
+                        <thead>
+                          <tr className="border-b bg-gray-50">
+                            <th className="px-3 py-2 text-left text-sm font-medium sticky left-0 bg-gray-50 z-10 border-r min-w-[80px]">
+                              行号
+                            </th>
+                            {availableColumns.map(col => (
+                              <th key={col} className="px-3 py-2 text-left text-sm font-medium min-w-[150px] max-w-[200px] border-r">
+                                <div className="flex flex-col">
+                                  <span className="truncate">{col}</span>
+                                  <span className="text-xs text-gray-500 font-normal">
+                                    列 {availableColumns.indexOf(col) + 1}
+                                  </span>
+                                </div>
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {displayData.map((row, index) => (
+                            <tr key={row.__rowIndex || index} className="border-b hover:bg-gray-50">
+                              <td className="px-3 py-2 text-sm font-medium sticky left-0 bg-white z-10 border-r">
+                                {(row.__rowIndex || 0) + 1}
+                              </td>
+                              {availableColumns.map(col => (
+                                <td
+                                  key={col}
+                                  className={`px-3 py-2 text-sm cursor-pointer hover:bg-blue-50 transition-colors border-r min-w-[150px] max-w-[200px] ${
+                                    selectedCell?.rowIndex === (row.__rowIndex || index) && 
+                                    selectedCell?.columnName === col ? 'bg-blue-100' : ''
+                                  }`}
+                                  onClick={() => handleCellSelect(row.__rowIndex || index, col)}
+                                >
+                                  <div className="truncate">
+                                    {row[col] ? String(row[col]).substring(0, 50) + (String(row[col]).length > 50 ? '...' : '') : ''}
+                                  </div>
+                                </td>
+                              ))}
+                            </tr>
                           ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </ScrollArea>
+                        </tbody>
+                      </table>
+                    </ScrollArea>
+                  </div>
+                </div>
               </div>
 
               {/* 解析结果 */}
@@ -323,7 +335,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
             <div>
               <h3 className="text-lg font-medium mb-3">行关键字解析</h3>
               <p className="text-sm text-gray-600 mb-4">
-                选择要解析的列，输入关键词（用逗号分隔，支持空格匹配），系统将提取包含这些关键词的行
+                选择要解析的列，输入关键词（用逗号分隔，支持精确空格匹配），系统将提取包含这些关键词的行
               </p>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
@@ -349,10 +361,10 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                     id="keywords"
                     value={keywordInput}
                     onChange={(e) => setKeywordInput(e.target.value)}
-                    placeholder="输入关键词，用逗号分隔，支持空格"
+                    placeholder="输入关键词，用逗号分隔，支持精确空格匹配"
                   />
                   <p className="text-xs text-gray-500 mt-1">
-                    例如：商家 ,订单号,状态（支持精确匹配包含空格的关键词）
+                    例如：商家 ,订单号,状态（支持精确匹配包含空格的关键词，不会自动去除空格）
                   </p>
                 </div>
               </div>
