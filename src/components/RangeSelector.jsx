@@ -67,6 +67,11 @@ const RangeSelector = ({ data, range, onRangeChange }) => {
 
   const selectedRowCount = range.endRow - range.startRow + 1;
   const selectedColCount = range.endCol - range.startCol + 1;
+  
+  // 修复覆盖率计算 - 确保不会超过100%
+  const totalCells = maxRows * maxCols;
+  const selectedCells = selectedRowCount * selectedColCount;
+  const coveragePercentage = totalCells > 0 ? Math.min(100, Math.round((selectedCells / totalCells) * 100)) : 0;
 
   return (
     <div className="space-y-6">
@@ -97,14 +102,14 @@ const RangeSelector = ({ data, range, onRangeChange }) => {
             <div className="text-center">
               <Badge variant="secondary" className="mb-1">数据总量</Badge>
               <p className="text-lg font-semibold">
-                {selectedRowCount * selectedColCount}
+                {selectedCells}
               </p>
               <p className="text-sm text-gray-600">个单元格</p>
             </div>
             <div className="text-center">
               <Badge variant="secondary" className="mb-1">覆盖率</Badge>
               <p className="text-lg font-semibold">
-                {Math.round((selectedRowCount * selectedColCount) / (maxRows * maxCols) * 100)}%
+                {coveragePercentage}%
               </p>
               <p className="text-sm text-gray-600">数据覆盖</p>
             </div>
