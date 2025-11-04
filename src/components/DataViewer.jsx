@@ -7,13 +7,16 @@ import { Button } from '@/components/ui/button';
 import { Eye, Download, Settings2 } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import CellContentDialog from '@/components/CellContentDialog';
+import DataFilter from '@/components/DataFilter';
+import EditableCell from '@/components/EditableCell';
 import * as XLSX from 'xlsx';
 
-const DataViewer = ({ data, range }) => {
+const DataViewer = ({ data, range, onDataChange }) => {
   const [selectedCell, setSelectedCell] = useState(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [visibleColumns, setVisibleColumns] = useState({});
   const [isColumnSettingsOpen, setIsColumnSettingsOpen] = useState(false);
+  const [filters, setFilters] = useState([]);
 
   // 获取所有可用的列
   const allColumns = useMemo(() => {
@@ -34,6 +37,39 @@ const DataViewer = ({ data, range }) => {
     }
   }, [allColumns]);
 
+  // 应用筛选条件
+  const applyFilters = (rowData) => {
+    if (filters.length === 0) return true;
+
+    return filters.every(filter => {
+      const cellValue = String(rowData[filter.column] || '');
+      
+      switch (filter.type) {
+        case 'not_empty':
+          return cellValue.trim() !== '';
+        case 'empty':
+          return cellValue.trim() === '';
+        case 'contains':
+          return cellValue.toLowerCase().includes(filter.value.toLowerCase());
+        case 'not_contains':
+          return !cellValue.toLowerCase().includes(filter.value.toLowerCase());
+        case 'equals':
+          return cellValue.toLowerCase() === filter.value.toLowerCase();
+        case 'not_equals':
+          return cellValue.toLowerCase() !== filter.value.toLowerCase();
+        case 'regex':
+          try {
+            const regex = new RegExp(filter.value, 'i');
+            return regex.test(cellValue);
+          } catch (e) {
+            return false;
+          }
+        default:
+          return true;
+      }
+    });
+  };
+
   // 获取显示的数据
   const displayData = useMemo(() => {
     if (!data || data.length === 0) return [];
@@ -41,21 +77,27 @@ const DataViewer = ({ data, range }) => {
     const { startRow, endRow } = range;
     
     // 根据范围选择行并提取对应列的数据
-    return data.slice(startRow, endRow + 1).map((row, index) => {
+    const rangeData = data.slice(startRow, endRow + 1).map((row, index) => {
       const filteredRow = { __rowIndex: startRow + index };
       allColumns.forEach(col => {
         filteredRow[col] = row[col];
       });
       return filteredRow;
     });
-  }, [data, range, allColumns]);
+
+    // 应用筛选条件
+    return rangeData.filter(applyFilters);
+  }, [data, range, allColumns, filters]);
 
   // 获取可见的列
   const visibleColumnsList = useMemo(() => {
     return allColumns.filter(col => visibleColumns[col]);
   }, [allColumns, visibleColumns]);
 
-  const handleCellClick = (content, rowIndex, columnName, colIndex) => {
+  const handleCellClick = (content, rowIndex, columnName, colIndex, event) => {
+    // 如果点击的是编辑按钮区域，不打开详情对话框
+    if (event.target.closest('.group')) return;
+    
     setSelectedCell({
       content,
       rowIndex,
@@ -94,6 +136,18 @@ const DataViewer = ({ data, range }) => {
       newVisibility[col] = false;
     });
     setVisibleColumns(newVisibility);
+  };
+
+  const handleCellSave = (rowIndex, columnName, newValue) => {
+    if (onDataChange) {
+      const updatedData = [...data];
+      const actualRowIndex = displayData[rowIndex].__rowIndex;
+      updatedData[actualRowIndex] = {
+        ...updatedData[actualRowIndex],
+        [columnName]: newValue
+      };
+      onDataChange(updatedData);
+    }
   };
 
   const exportToExcel = () => {
@@ -141,7 +195,7 @@ const DataViewer = ({ data, range }) => {
           </Badge>
           <Badge variant="outline" className="flex items-center gap-1">
             <Eye className="h-3 w-3" />
-            点击单元格查看详情
+            点击单元格编辑或查看详情
           </Badge>
         </div>
         
@@ -159,52 +213,60 @@ const DataViewer = ({ data, range }) => {
         </div>
       </div>
 
-      {/* 列显示控制 */}
-      <Collapsible open={isColumnSettingsOpen} onOpenChange={setIsColumnSettingsOpen}>
-        <CollapsibleTrigger asChild>
-          <Button variant="outline" className="flex items-center gap-2">
-            <Settings2 className="h-4 w-4" />
-            列显示设置
-            <span className="text-xs text-gray-500">
-              ({visibleColumnsList.length}/{allColumns.length})
-            </span>
-          </Button>
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          <Card className="mt-2">
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between mb-4">
-                <h4 className="font-medium">选择要显示的列</h4>
-                <div className="flex gap-2">
-                  <Button variant="outline" size="sm" onClick={handleSelectAll}>
-                    全选
-                  </Button>
-                  <Button variant="outline" size="sm" onClick={handleDeselectAll}>
-                    全不选
-                  </Button>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-                {allColumns.map((column, index) => (
-                  <div key={column} className="flex items-center space-x-2">
-                    <Checkbox
-                      id={`column-${index}`}
-                      checked={visibleColumns[column] || false}
-                      onCheckedChange={(checked) => handleColumnToggle(column, checked)}
-                    />
-                    <label
-                      htmlFor={`column-${index}`}
-                      className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
-                    >
-                      {column}
-                    </label>
+      {/* 筛选和列显示控制 */}
+      <div className="flex flex-wrap gap-2">
+        <DataFilter
+          columns={allColumns}
+          filters={filters}
+          onFiltersChange={setFilters}
+        />
+        
+        <Collapsible open={isColumnSettingsOpen} onOpenChange={setIsColumnSettingsOpen}>
+          <CollapsibleTrigger asChild>
+            <Button variant="outline" className="flex items-center gap-2">
+              <Settings2 className="h-4 w-4" />
+              列显示设置
+              <span className="text-xs text-gray-500">
+                ({visibleColumnsList.length}/{allColumns.length})
+              </span>
+            </Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <Card className="mt-2">
+              <CardContent className="p-4">
+                <div className="flex items-center justify-between mb-4">
+                  <h4 className="font-medium">选择要显示的列</h4>
+                  <div className="flex gap-2">
+                    <Button variant="outline" size="sm" onClick={handleSelectAll}>
+                      全选
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={handleDeselectAll}>
+                      全不选
+                    </Button>
                   </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        </CollapsibleContent>
-      </Collapsible>
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+                  {allColumns.map((column, index) => (
+                    <div key={column} className="flex items-center space-x-2">
+                      <Checkbox
+                        id={`column-${index}`}
+                        checked={visibleColumns[column] || false}
+                        onCheckedChange={(checked) => handleColumnToggle(column, checked)}
+                      />
+                      <label
+                        htmlFor={`column-${index}`}
+                        className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                      >
+                        {column}
+                      </label>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          </CollapsibleContent>
+        </Collapsible>
+      </div>
 
       {/* 数据表格 - 支持水平滚动 */}
       <Card>
@@ -246,19 +308,14 @@ const DataViewer = ({ data, range }) => {
                       {visibleColumnsList.map((column, colIndex) => (
                         <td
                           key={`${row.__rowIndex}-${column}`}
-                          className="px-4 py-3 text-sm text-gray-900 border-r cursor-pointer hover:bg-blue-50 transition-colors min-w-[150px] max-w-[200px]"
-                          onClick={() => handleCellClick(row[column], row.__rowIndex, column, colIndex)}
-                          title="点击查看完整内容"
+                          className="px-2 py-2 text-sm text-gray-900 border-r min-w-[150px] max-w-[200px]"
+                          onClick={(e) => handleCellClick(row[column], row.__rowIndex, column, colIndex, e)}
                         >
-                          <div className="h-6 overflow-hidden">
-                            {row[column] !== null && row[column] !== undefined && row[column] !== '' ? (
-                              <span className="truncate block leading-6">
-                                {String(row[column])}
-                              </span>
-                            ) : (
-                              <span className="text-gray-400 italic leading-6">空</span>
-                            )}
-                          </div>
+                          <EditableCell
+                            value={row[column]}
+                            onSave={(newValue) => handleCellSave(rowIndex, column, newValue)}
+                            className="h-6"
+                          />
                         </td>
                       ))}
                     </tr>
@@ -270,7 +327,7 @@ const DataViewer = ({ data, range }) => {
           
           {displayData.length === 0 && (
             <div className="text-center py-8 text-gray-500">
-              <p>没有可显示的数据</p>
+              <p>没有符合筛选条件的数据</p>
             </div>
           )}
         </CardContent>

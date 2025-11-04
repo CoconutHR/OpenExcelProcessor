@@ -36,18 +36,6 @@ const RangeSelector = ({ data, range, onRangeChange }) => {
           newRange.startRow = newRange.endRow;
         }
         break;
-      case 'startCol':
-        newRange.startCol = Math.max(0, Math.min(numValue - 1, maxCols - 1));
-        if (newRange.startCol > newRange.endCol) {
-          newRange.endCol = newRange.startCol;
-        }
-        break;
-      case 'endCol':
-        newRange.endCol = Math.max(0, Math.min(numValue - 1, maxCols - 1));
-        if (newRange.endCol < newRange.startCol) {
-          newRange.startCol = newRange.endCol;
-        }
-        break;
     }
 
     onRangeChange(newRange);
@@ -68,8 +56,8 @@ const RangeSelector = ({ data, range, onRangeChange }) => {
       range: { startRow: 0, endRow: Math.min(9, maxRows - 1), startCol: 0, endCol: maxCols - 1 }
     },
     {
-      name: '前5列',
-      range: { startRow: 0, endRow: maxRows - 1, startCol: 0, endCol: Math.min(4, maxCols - 1) }
+      name: '前50行',
+      range: { startRow: 0, endRow: Math.min(49, maxRows - 1), startCol: 0, endCol: maxCols - 1 }
     },
     {
       name: '全部数据',
@@ -87,7 +75,7 @@ const RangeSelector = ({ data, range, onRangeChange }) => {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-blue-900">
             <Eye className="h-5 w-5" />
-            当前选择范围
+            当前显示范围
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -155,15 +143,14 @@ const RangeSelector = ({ data, range, onRangeChange }) => {
         </CardContent>
       </Card>
 
-      {/* 精确范围设置 */}
+      {/* 行显示设置 */}
       <Card>
         <CardHeader>
-          <CardTitle>精确范围设置</CardTitle>
+          <CardTitle>行显示设置</CardTitle>
         </CardHeader>
         <CardContent className="space-y-6">
-          {/* 行范围设置 */}
           <div>
-            <Label className="text-base font-medium mb-3 block">行范围设置</Label>
+            <Label className="text-base font-medium mb-3 block">选择显示的行范围</Label>
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <Label htmlFor="startRow" className="text-sm">起始行</Label>
@@ -191,55 +178,6 @@ const RangeSelector = ({ data, range, onRangeChange }) => {
                 />
                 <p className="text-xs text-gray-500 mt-1">范围: 1 - {maxRows}</p>
               </div>
-            </div>
-          </div>
-
-          {/* 列范围设置 */}
-          <div>
-            <Label className="text-base font-medium mb-3 block">列范围设置</Label>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <Label htmlFor="startCol" className="text-sm">起始列</Label>
-                <Input
-                  id="startCol"
-                  type="number"
-                  min="1"
-                  max={maxCols}
-                  value={range.startCol + 1}
-                  onChange={(e) => handleRangeChange('startCol', e.target.value)}
-                  className="mt-1"
-                />
-                <p className="text-xs text-gray-500 mt-1">
-                  {columns[range.startCol] || '未知列'}
-                </p>
-              </div>
-              <div>
-                <Label htmlFor="endCol" className="text-sm">结束列</Label>
-                <Input
-                  id="endCol"
-                  type="number"
-                  min="1"
-                  max={maxCols}
-                  value={range.endCol + 1}
-                  onChange={(e) => handleRangeChange('endCol', e.target.value)}
-                  className="mt-1"
-                />
-                <p className="text-xs text-gray-500 mt-1">
-                  {columns[range.endCol] || '未知列'}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* 选中的列预览 */}
-          <div>
-            <Label className="text-base font-medium mb-3 block">选中的列</Label>
-            <div className="flex flex-wrap gap-2">
-              {columns.slice(range.startCol, range.endCol + 1).map((col, index) => (
-                <Badge key={index} variant="outline">
-                  {col}
-                </Badge>
-              ))}
             </div>
           </div>
         </CardContent>

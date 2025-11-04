@@ -29,6 +29,10 @@ const Index = () => {
     setSelectedRange(range);
   }, []);
 
+  const handleDataChange = useCallback((newData) => {
+    setExcelData(newData);
+  }, []);
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-indigo-50">
       <div className="container mx-auto px-4 py-8">
@@ -39,7 +43,7 @@ const Index = () => {
             <h1 className="text-4xl font-bold text-gray-900">Excel 数据解析器</h1>
           </div>
           <p className="text-xl text-gray-600 max-w-2xl mx-auto">
-            上传您的 Excel 文件，智能解析表格数据，支持自定义范围选择和数据预览
+            上传您的 Excel 文件，智能解析表格数据，支持在线编辑、筛选和范围选择
           </p>
         </div>
 
@@ -59,20 +63,20 @@ const Index = () => {
             <Card className="text-center hover:shadow-lg transition-shadow">
               <CardHeader>
                 <Eye className="h-8 w-8 text-green-600 mx-auto mb-2" />
-                <CardTitle className="text-lg">智能预览</CardTitle>
+                <CardTitle className="text-lg">在线编辑</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-gray-600">实时预览表格数据，按行按列解析内容</p>
+                <p className="text-gray-600">实时编辑表格数据，支持筛选和范围选择</p>
               </CardContent>
             </Card>
 
             <Card className="text-center hover:shadow-lg transition-shadow">
               <CardHeader>
                 <Settings className="h-8 w-8 text-purple-600 mx-auto mb-2" />
-                <CardTitle className="text-lg">范围选择</CardTitle>
+                <CardTitle className="text-lg">智能筛选</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-gray-600">自定义选择数据范围，精确控制显示内容</p>
+                <p className="text-gray-600">多种筛选条件，精确控制显示内容</p>
               </CardContent>
             </Card>
           </div>
@@ -95,7 +99,7 @@ const Index = () => {
                 </TabsTrigger>
                 <TabsTrigger value="settings" className="flex items-center gap-2">
                   <Settings className="h-4 w-4" />
-                  范围设置
+                  行显示设置
                 </TabsTrigger>
               </TabsList>
 
@@ -123,7 +127,11 @@ const Index = () => {
                     </Button>
                   </CardHeader>
                   <CardContent>
-                    <DataViewer data={excelData} range={selectedRange} />
+                    <DataViewer 
+                      data={excelData} 
+                      range={selectedRange} 
+                      onDataChange={handleDataChange}
+                    />
                   </CardContent>
                 </Card>
               </TabsContent>
@@ -131,9 +139,9 @@ const Index = () => {
               <TabsContent value="settings">
                 <Card>
                   <CardHeader>
-                    <CardTitle>范围选择设置</CardTitle>
+                    <CardTitle>行显示设置</CardTitle>
                     <p className="text-sm text-gray-600">
-                      调整要显示的数据范围，支持按行和列进行精确选择
+                      调整要显示的行范围，支持按行进行精确选择
                     </p>
                   </CardHeader>
                   <CardContent>
@@ -151,7 +159,7 @@ const Index = () => {
 
         {/* 底部信息 */}
         <div className="text-center mt-12 text-gray-500">
-          <p>支持的文件格式: .xlsx, .xls | 最大文件大小: 10MB</p>
+          <p>支持的文件格式: .xlsx, .xls | 最大文件大小: 10MB | 支持在线编辑和筛选</p>
         </div>
       </div>
     </div>
