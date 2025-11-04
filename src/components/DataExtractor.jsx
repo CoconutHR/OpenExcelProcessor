@@ -204,25 +204,29 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                 选择包含 {'{键:值}'} 格式数据的单元格，系统将自动解析并让您选择要提取的键值对
               </p>
 
-              {/* 数据表格 - 用于选择单元格，添加水平滚动支持 */}
+              {/* 数据表格 - 用于选择单元格，优化横向滚动 */}
               <div className="border rounded-lg mb-4">
                 <div className="p-3 bg-gray-50 border-b">
                   <h4 className="font-medium">点击单元格进行键值对解析</h4>
-                  <p className="text-sm text-gray-500 mt-1">表格支持左右滑动查看所有列</p>
+                  <p className="text-sm text-gray-500 mt-1">表格支持左右滑动查看所有列，可以拖动横向滚动条</p>
                 </div>
-                <div className="overflow-x-auto">
-                  <div className="min-w-full">
-                    <ScrollArea className="h-64">
+                
+                {/* 优化的滚动容器 */}
+                <div className="relative">
+                  {/* 外层容器 - 控制高度和显示滚动条 */}
+                  <div className="overflow-auto max-h-64" style={{ scrollbarWidth: 'thin' }}>
+                    {/* 内层容器 - 确保最小宽度 */}
+                    <div className="min-w-max">
                       <table className="w-full border-collapse">
-                        <thead>
+                        <thead className="sticky top-0 z-10">
                           <tr className="border-b bg-gray-50">
-                            <th className="px-3 py-2 text-left text-sm font-medium sticky left-0 bg-gray-50 z-10 border-r min-w-[80px]">
+                            <th className="px-3 py-2 text-left text-sm font-medium sticky left-0 bg-gray-50 z-20 border-r min-w-[80px] shadow-sm">
                               行号
                             </th>
                             {availableColumns.map(col => (
-                              <th key={col} className="px-3 py-2 text-left text-sm font-medium min-w-[150px] max-w-[200px] border-r">
+                              <th key={col} className="px-3 py-2 text-left text-sm font-medium min-w-[150px] max-w-[200px] border-r bg-gray-50">
                                 <div className="flex flex-col">
-                                  <span className="truncate">{col}</span>
+                                  <span className="truncate font-medium">{col}</span>
                                   <span className="text-xs text-gray-500 font-normal">
                                     列 {availableColumns.indexOf(col) + 1}
                                   </span>
@@ -234,7 +238,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                         <tbody>
                           {displayData.map((row, index) => (
                             <tr key={row.__rowIndex || index} className="border-b hover:bg-gray-50">
-                              <td className="px-3 py-2 text-sm font-medium sticky left-0 bg-white z-10 border-r">
+                              <td className="px-3 py-2 text-sm font-medium sticky left-0 bg-white z-10 border-r shadow-sm">
                                 {(row.__rowIndex || 0) + 1}
                               </td>
                               {availableColumns.map(col => (
@@ -255,8 +259,15 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                           ))}
                         </tbody>
                       </table>
-                    </ScrollArea>
+                    </div>
                   </div>
+                  
+                  {/* 滚动提示 */}
+                  {availableColumns.length > 3 && (
+                    <div className="absolute bottom-2 right-2 bg-black/70 text-white text-xs px-2 py-1 rounded pointer-events-none">
+                      ← → 滚动查看更多列
+                    </div>
+                  )}
                 </div>
               </div>
 
