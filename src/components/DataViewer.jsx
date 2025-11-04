@@ -454,7 +454,7 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
         </Collapsible>
       </div>
 
-      {/* 数据表格 - 支持水平滚动 */}
+      {/* 数据表格 - 支持水平滚动，固定行高 */}
       <Card>
         <CardContent className="p-0">
           <div className="overflow-x-auto">
@@ -462,17 +462,17 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
               <table className="w-full border-collapse">
                 <thead>
                   <tr className="bg-gray-50 border-b">
-                    <th className="px-4 py-3 text-left text-sm font-medium text-gray-900 border-r sticky left-0 bg-gray-50 z-10 min-w-[80px]">
+                    <th className="px-4 py-2 text-left text-sm font-medium text-gray-900 border-r sticky left-0 bg-gray-50 z-10 min-w-[80px] h-12">
                       行号
                     </th>
                     {visibleColumnsList.map((column, index) => (
                       <th
                         key={column}
-                        className="px-4 py-3 text-left text-sm font-medium text-gray-900 border-r min-w-[150px] max-w-[200px] cursor-pointer hover:bg-blue-100 transition-colors group"
+                        className="px-4 py-2 text-left text-sm font-medium text-gray-900 border-r min-w-[150px] max-w-[200px] cursor-pointer hover:bg-blue-100 transition-colors group h-12"
                         onClick={() => handleColumnHeaderClick(column)}
                         title="点击进行列批量编辑"
                       >
-                        <div className="flex flex-col">
+                        <div className="flex flex-col h-full justify-center">
                           <div className="flex items-center justify-between">
                             <span className="truncate">{column}</span>
                             <Edit className="h-3 w-3 text-gray-400 opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -489,20 +489,20 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
                   {displayData.map((row, rowIndex) => (
                     <tr
                       key={row.__rowIndex}
-                      className={`border-b hover:bg-gray-50 ${
+                      className={`border-b hover:bg-gray-50 h-10 ${
                         rowIndex % 2 === 0 ? 'bg-white' : 'bg-gray-25'
                       }`}
                     >
-                      <td className="px-4 py-3 text-sm font-medium text-gray-600 border-r sticky left-0 bg-inherit z-10">
+                      <td className="px-4 py-2 text-sm font-medium text-gray-600 border-r sticky left-0 bg-inherit z-10 h-10">
                         {row.__rowIndex + 1}
                       </td>
                       {visibleColumnsList.map((column, colIndex) => (
                         <td
                           key={`${row.__rowIndex}-${column}`}
-                          className="px-4 py-3 text-sm text-gray-900 border-r min-w-[150px] max-w-[200px] cursor-pointer hover:bg-blue-50 transition-colors"
+                          className="px-4 py-2 text-sm text-gray-900 border-r min-w-[150px] max-w-[200px] cursor-pointer hover:bg-blue-50 transition-colors h-10"
                           onClick={() => handleCellClick(row[column], row.__rowIndex, column, colIndex)}
                         >
-                          <div className="truncate whitespace-pre-wrap">
+                          <div className="truncate leading-6 h-6 overflow-hidden">
                             {row[column] !== null && row[column] !== undefined && row[column] !== '' ? 
                               String(row[column]) : 
                               <span className="text-gray-400 italic">空</span>
