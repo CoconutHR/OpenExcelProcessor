@@ -23,9 +23,19 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
   
   const [previewData, setPreviewData] = useState([]);
 
+  // 处理查找文本，支持 \n 转换为真正的换行符
+  const processFindText = (text) => {
+    return text.replace(/\\n/g, '\n');
+  };
+
   // 处理替换文本，支持 \n 转换为真正的换行符
   const processReplaceText = (text) => {
     return text.replace(/\\n/g, '\n');
+  };
+
+  // 处理查找文本输入，支持换行符
+  const handleFindTextChange = (value) => {
+    setFindText(value);
   };
 
   // 当对话框打开时，生成预览数据
@@ -42,9 +52,10 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
         } else {
           // 批量替换模式
           if (findText) {
-            // 支持空格替换为空字符串的情况，以及 \n 转换为真正的换行符
+            // 处理查找和替换文本，支持 \n 转换为真正的换行符
+            const processedFindText = processFindText(findText);
             const processedReplaceText = processReplaceText(replaceText);
-            newContent = String(originalContent).split(findText).join(processedReplaceText);
+            newContent = String(originalContent).split(processedFindText).join(processedReplaceText);
           } else {
             newContent = originalContent;
           }
@@ -77,9 +88,10 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
       if (activeTab === 'prefix') {
         onApply(columnName, 'prefix', { prefixText, suffixText });
       } else {
-        // 处理替换文本，支持 \n 转换
+        // 处理查找和替换文本，支持 \n 转换
+        const processedFindText = processFindText(findText);
         const processedReplaceText = processReplaceText(replaceText);
-        onApply(columnName, 'replace', { findText, replaceText: processedReplaceText });
+        onApply(columnName, 'replace', { findText: processedFindText, replaceText: processedReplaceText });
       }
     }
     handleClose();
@@ -99,8 +111,9 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
     if (activeTab === 'prefix') {
       return `添加前缀"${prefixText}"和后缀"${suffixText}"`;
     } else {
+      const processedFindText = processFindText(findText);
       const processedReplaceText = processReplaceText(replaceText);
-      return `将"${findText}"替换为"${processedReplaceText}"`;
+      return `将"${processedFindText}"替换为"${processedReplaceText}"`;
     }
   };
 
@@ -197,12 +210,12 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
                       <Input
                         id="find-input"
                         value={findText}
-                        onChange={(e) => setFindText(e.target.value)}
-                        placeholder="输入要查找的字符串（支持空格）"
+                        onChange={(e) => handleFindTextChange(e.target.value)}
+                        placeholder="输入要查找的字符串（支持\n表示换行）"
                         className="mt-1"
                       />
                       <p className="text-xs text-gray-500 mt-1">
-                        要被替换的字符串，支持精确匹配包括空格
+                        要被替换的字符串，支持精确匹配包括空格，输入 \n 表示换行符
                       </p>
                     </div>
 
@@ -231,7 +244,7 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
                     </div>
                     <div className="text-sm text-green-800 flex items-center gap-2">
                       <span className="font-mono bg-white px-2 py-1 rounded border">
-                        "{findText || '[查找内容]'}"
+                        "{processFindText(findText) || '[查找内容]'}"
                       </span>
                       <ArrowRight className="h-3 w-3" />
                       <span className="font-mono bg-white px-2 py-1 rounded border">
@@ -239,7 +252,7 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
                       </span>
                     </div>
                     <p className="text-xs mt-2">
-                      支持将空格替换为空字符串，或任意字符串的精确替换。输入 \n 将转换为真正的换行符
+                      支持将空格、换行符等特殊字符进行精确替换。查找和替换都支持 \n 转换为真正的换行符
                     </p>
                   </div>
                 </CardContent>
@@ -323,8 +336,8 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
           <div className="text-xs text-gray-500 bg-gray-50 p-3 rounded-lg">
             <p>• 此操作将修改该列的所有 {totalRows} 行数据</p>
             <p>• 前后缀功能：如果前缀和后缀都为空，则不会进行任何修改</p>
-            <p>• 批量替换功能：支持将空格替换为空字符串，或任意字符串的精确替换</p>
-            <p>• 支持 \n 转换：在替换文本中输入 \n 将自动转换为真正的换行符</p>
+            <p>• 批量替换功能：查找和替换都支持将空格替换为空字符串，或任意字符串的精确替换</p>
+            <p>• 换行符支持：在查找和替换文本中输入 \n 将自动转换为真正的换行符</p>
             <p>• 修改后可以通过单元格编辑功能进行进一步调整</p>
           </div>
         </div>
