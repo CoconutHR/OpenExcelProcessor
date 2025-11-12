@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Plus, Minus, Eye, Check, Replace, ArrowRight } from 'lucide-react';
 
 const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
@@ -20,12 +21,21 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
   // 批量替换功能状态
   const [findText, setFindText] = useState('');
   const [replaceText, setReplaceText] = useState('');
+  const [enableTextualNewlineConversion, setEnableTextualNewlineConversion] = useState(false);
   
   const [previewData, setPreviewData] = useState([]);
 
-  // 处理查找文本，支持 \n 转换为真正的换行符
+  // 处理查找文本，支持两种模式：
+  // 1. 普通模式：\n 转换为真正的换行符
+  // 2. 文本模式：保持 \n 为纯文本字符串
   const processFindText = (text) => {
-    return text.replace(/\\n/g, '\n');
+    if (enableTextualNewlineConversion) {
+      // 文本模式：不转换 \n，保持为纯文本
+      return text;
+    } else {
+      // 普通模式：\n 转换为真正的换行符
+      return text.replace(/\\n/g, '\n');
+    }
   };
 
   // 处理替换文本，支持 \n 转换为真正的换行符
@@ -33,7 +43,7 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
     return text.replace(/\\n/g, '\n');
   };
 
-  // 处理查找文本输入，支持换行符
+  // 处理查找文本输入
   const handleFindTextChange = (value) => {
     setFindText(value);
   };
@@ -52,7 +62,7 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
         } else {
           // 批量替换模式
           if (findText) {
-            // 处理查找和替换文本，支持 \n 转换为真正的换行符
+            // 处理查找和替换文本
             const processedFindText = processFindText(findText);
             const processedReplaceText = processReplaceText(replaceText);
             newContent = String(originalContent).split(processedFindText).join(processedReplaceText);
@@ -69,7 +79,7 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
       });
       setPreviewData(preview);
     }
-  }, [isOpen, sampleData, prefixText, suffixText, findText, replaceText, activeTab]);
+  }, [isOpen, sampleData, prefixText, suffixText, findText, replaceText, activeTab, enableTextualNewlineConversion]);
 
   // 重置状态
   const handleClose = () => {
@@ -77,6 +87,7 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
     setSuffixText('');
     setFindText('');
     setReplaceText('');
+    setEnableTextualNewlineConversion(false);
     setPreviewData([]);
     setActiveTab('prefix');
     onClose();
@@ -88,10 +99,14 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
       if (activeTab === 'prefix') {
         onApply(columnName, 'prefix', { prefixText, suffixText });
       } else {
-        // 处理查找和替换文本，支持 \n 转换
+        // 处理查找和替换文本
         const processedFindText = processFindText(findText);
         const processedReplaceText = processReplaceText(replaceText);
-        onApply(columnName, 'replace', { findText: processedFindText, replaceText: processedReplaceText });
+        onApply(columnName, 'replace', { 
+          findText: processedFindText, 
+          replaceText: processedReplaceText,
+          enableTextualNewlineConversion 
+        });
       }
     }
     handleClose();
@@ -211,11 +226,11 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
                         id="find-input"
                         value={findText}
                         onChange={(e) => handleFindTextChange(e.target.value)}
-                        placeholder="输入要查找的字符串（支持\n表示换行）"
+                        placeholder="输入要查找的字符串"
                         className="mt-1"
                       />
                       <p className="text-xs text-gray-500 mt-1">
-                        要被替换的字符串，支持精确匹配包括空格，输入 \n 表示换行符
+                        要被替换的字符串，支持精确匹配包括空格
                       </p>
                     </div>
 
@@ -236,6 +251,25 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
                     </div>
                   </div>
 
+                  {/* 换行符处理选项 */}
+                  <div className="mt-4 p-3 bg-yellow-50 rounded-lg border border-yellow-200">
+                    <div className="flex items-center space-x-2 mb-2">
+                      <Checkbox
+                        id="textual-newline"
+                        checked={enableTextualNewlineConversion}
+                        onCheckedChange={setEnableTextualNewlineConversion}
+                      />
+                      <Label htmlFor="textual-newline" className="text-sm font-medium cursor-pointer">
+                        文本模式：查找纯文本 "\n" 字符串（而非换行符）
+                      </Label>
+                    </div>
+                    <div className="text-xs text-gray-600 space-y-1">
+                      <p>• <strong>未勾选（默认）</strong>：查找框中的 \n 会被转换为真正的换行符进行匹配</p>
+                      <p>• <strong>已勾选（文本模式）</strong>：查找框中的 \n 保持为纯文本字符串进行匹配</p>
+                      <p>• <strong>替换框</strong>：无论哪种模式，\n 都会转换为真正的换行符</p>
+                    </div>
+                  </div>
+
                   {/* 替换预览说明 */}
                   <div className="mt-4 p-3 bg-green-50 rounded-lg">
                     <div className="flex items-center gap-2 mb-2">
@@ -252,7 +286,10 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
                       </span>
                     </div>
                     <p className="text-xs mt-2">
-                      支持将空格、换行符等特殊字符进行精确替换。查找和替换都支持 \n 转换为真正的换行符
+                      {enableTextualNewlineConversion 
+                        ? '文本模式：查找纯文本 "\\n" 字符串，替换为真正的换行符或其他内容'
+                        : '普通模式：支持将空格、换行符等特殊字符进行精确替换'
+                      }
                     </p>
                   </div>
                 </CardContent>
@@ -337,7 +374,8 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
             <p>• 此操作将修改该列的所有 {totalRows} 行数据</p>
             <p>• 前后缀功能：如果前缀和后缀都为空，则不会进行任何修改</p>
             <p>• 批量替换功能：查找和替换都支持将空格替换为空字符串，或任意字符串的精确替换</p>
-            <p>• 换行符支持：在查找和替换文本中输入 \n 将自动转换为真正的换行符</p>
+            <p>• 换行符支持：替换文本中输入 \n 将自动转换为真正的换行符</p>
+            <p>• 文本模式：勾选后可以查找纯文本 "\n" 字符串（如Excel中的文本内容），将其替换为真正的换行符</p>
             <p>• 修改后可以通过单元格编辑功能进行进一步调整</p>
           </div>
         </div>
