@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
-import { Eye, Settings2, Filter, Edit } from 'lucide-react';
+import { Eye, Settings2, Filter, Edit, Download } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import CellPreviewDialog from '@/components/CellPreviewDialog';
 import ColumnBatchEditDialog from '@/components/ColumnBatchEditDialog';
@@ -273,6 +273,19 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
     onDataChange(updatedData);
   };
 
+  // 获取按钮的样式类名，根据开启状态变化颜色
+  const getButtonVariant = (isOpen) => {
+    return isOpen ? "default" : "outline";
+  };
+
+  const getButtonClassName = (isOpen) => {
+    return `w-full flex items-center justify-center gap-2 transition-all duration-200 ${
+      isOpen 
+        ? 'bg-blue-600 text-white hover:bg-blue-700 border-blue-600' 
+        : 'hover:bg-blue-50 hover:border-blue-300'
+    }`;
+  };
+
   if (!data || data.length === 0) {
     return (
       <div className="text-center py-8 text-gray-500">
@@ -308,7 +321,10 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
         <div className="w-full">
           <Collapsible open={isRangeSettingsOpen} onOpenChange={setIsRangeSettingsOpen}>
             <CollapsibleTrigger asChild>
-              <Button variant="outline" className="w-full flex items-center justify-center gap-2">
+              <Button 
+                variant={getButtonVariant(isRangeSettingsOpen)} 
+                className={getButtonClassName(isRangeSettingsOpen)}
+              >
                 <Settings2 className="h-4 w-4" />
                 行显示设置
               </Button>
@@ -320,10 +336,13 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
         <div className="w-full">
           <Collapsible open={isColumnSettingsOpen} onOpenChange={setIsColumnSettingsOpen}>
             <CollapsibleTrigger asChild>
-              <Button variant="outline" className="w-full flex items-center justify-center gap-2">
+              <Button 
+                variant={getButtonVariant(isColumnSettingsOpen)} 
+                className={getButtonClassName(isColumnSettingsOpen)}
+              >
                 <Eye className="h-4 w-4" />
                 列显示设置
-                <span className="text-xs text-gray-500">
+                <span className="text-xs opacity-80">
                   ({visibleColumnsList.length}/{allColumns.length})
                 </span>
               </Button>
@@ -335,11 +354,17 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
         <div className="w-full">
           <Collapsible open={isFilterOpen} onOpenChange={setIsFilterOpen}>
             <CollapsibleTrigger asChild>
-              <Button variant="outline" className="w-full flex items-center justify-center gap-2">
+              <Button 
+                variant={getButtonVariant(isFilterOpen)} 
+                className={getButtonClassName(isFilterOpen)}
+              >
                 <Filter className="h-4 w-4" />
                 数据筛选
                 {filters.length > 0 && (
-                  <Badge variant="secondary" className="ml-1">
+                  <Badge 
+                    variant={isFilterOpen ? "secondary" : "default"} 
+                    className={`ml-1 ${isFilterOpen ? 'bg-white text-blue-600' : ''}`}
+                  >
                     {filters.length}
                   </Badge>
                 )}
@@ -352,8 +377,11 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
         <div className="w-full">
           <Collapsible open={isExportOpen} onOpenChange={setIsExportOpen}>
             <CollapsibleTrigger asChild>
-              <Button variant="outline" className="w-full flex items-center justify-center gap-2">
-                <Eye className="h-4 w-4" />
+              <Button 
+                variant={getButtonVariant(isExportOpen)} 
+                className={getButtonClassName(isExportOpen)}
+              >
+                <Download className="h-4 w-4" />
                 数据导出
               </Button>
             </CollapsibleTrigger>
