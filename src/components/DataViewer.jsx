@@ -4,15 +4,15 @@ import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
-import { Eye, Download, Settings2, Filter, Edit } from 'lucide-react';
+import { Eye, Settings2, Filter, Edit } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import CellPreviewDialog from '@/components/CellPreviewDialog';
 import ColumnBatchEditDialog from '@/components/ColumnBatchEditDialog';
 import DataFilter from '@/components/DataFilter';
 import RangeSelector from '@/components/RangeSelector';
-import * as XLSX from 'xlsx';
+import DataExporter from '@/components/DataExporter';
 
-const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
+const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
   const [selectedCell, setSelectedCell] = useState(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isColumnEditOpen, setIsColumnEditOpen] = useState(false);
@@ -21,6 +21,7 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
   const [isColumnSettingsOpen, setIsColumnSettingsOpen] = useState(false);
   const [isRangeSettingsOpen, setIsRangeSettingsOpen] = useState(false);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [isExportOpen, setIsExportOpen] = useState(false);
   const [filters, setFilters] = useState([]);
 
   // 获取所有可用的列
@@ -272,27 +273,6 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
     onDataChange(updatedData);
   };
 
-  const exportToExcel = () => {
-    if (!displayData || displayData.length === 0) return;
-
-    // 准备导出数据，只包含可见列
-    const exportData = displayData.map(row => {
-      const exportRow = {};
-      visibleColumnsList.forEach(col => {
-        exportRow[col] = row[col];
-      });
-      return exportRow;
-    });
-
-    // 创建工作簿
-    const ws = XLSX.utils.json_to_sheet(exportData);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "数据");
-
-    // 下载文件
-    XLSX.writeFile(wb, `导出数据_${new Date().toLocaleDateString()}.xlsx`);
-  };
-
   if (!data || data.length === 0) {
     return (
       <div className="text-center py-8 text-gray-500">
@@ -303,7 +283,7 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
 
   return (
     <div className="w-full space-y-4">
-      {/* 数据统计信息和操作按钮 */}
+      {/* 数据统计信息 */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap gap-2">
           <Badge variant="secondary">
@@ -320,23 +300,10 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
             单击单元格查看详情，点击表头批量编辑列
           </Badge>
         </div>
-        
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={exportToExcel}
-            disabled={visibleColumnsList.length === 0}
-            className="flex items-center gap-1"
-          >
-            <Download className="h-4 w-4" />
-            导出Excel
-          </Button>
-        </div>
       </div>
 
       {/* 控制按钮区域 - 使用固定宽度确保位置稳定 */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
         {/* 行显示设置按钮 */}
         <div className="w-full">
           <Collapsible open={isRangeSettingsOpen} onOpenChange={setIsRangeSettingsOpen}>
@@ -376,6 +343,18 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
                     {filters.length}
                   </Badge>
                 )}
+              </Button>
+            </CollapsibleTrigger>
+          </Collapsible>
+        </div>
+
+        {/* 数据导出按钮 */}
+        <div className="w-full">
+          <Collapsible open={isExportOpen} onOpenChange={setIsExportOpen}>
+            <CollapsibleTrigger asChild>
+              <Button variant="outline" className="w-full flex items-center justify-center gap-2">
+                <Eye className="h-4 w-4" />
+                数据导出
               </Button>
             </CollapsibleTrigger>
           </Collapsible>
@@ -450,6 +429,18 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange }) => {
                 />
               </CardContent>
             </Card>
+          </CollapsibleContent>
+        </Collapsible>
+
+        {/* 数据导出内容 */}
+        <Collapsible open={isExportOpen} onOpenChange={setIsExportOpen}>
+          <CollapsibleContent>
+            <DataExporter
+              data={data}
+              visibleColumns={visibleColumnsList}
+              displayData={displayData}
+              fileName={fileName}
+            />
           </CollapsibleContent>
         </Collapsible>
       </div>

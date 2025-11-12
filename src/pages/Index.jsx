@@ -122,6 +122,7 @@ const Index = () => {
                     range={selectedRange} 
                     onDataChange={handleDataChange}
                     onRangeChange={handleRangeChange}
+                    fileName={fileName}
                   />
                 </CardContent>
               </Card>
