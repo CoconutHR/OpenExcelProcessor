@@ -281,8 +281,8 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
   const getButtonClassName = (isOpen) => {
     return `w-full flex items-center justify-center gap-2 transition-all duration-200 ${
       isOpen 
-        ? 'bg-blue-600 text-white hover:bg-blue-700 border-blue-600' 
-        : 'hover:bg-blue-50 hover:border-blue-300'
+        ? 'bg-gray-900 text-white hover:bg-gray-800 border-gray-900' 
+        : 'hover:bg-gray-50 hover:border-gray-300'
     }`;
   };
 
@@ -363,7 +363,7 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
                 {filters.length > 0 && (
                   <Badge 
                     variant={isFilterOpen ? "secondary" : "default"} 
-                    className={`ml-1 ${isFilterOpen ? 'bg-white text-blue-600' : ''}`}
+                    className={`ml-1 ${isFilterOpen ? 'bg-white text-gray-900' : ''}`}
                   >
                     {filters.length}
                   </Badge>
@@ -487,7 +487,7 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
                     {visibleColumnsList.map((column, index) => (
                       <th
                         key={column}
-                        className="px-4 py-2 text-left text-sm font-medium text-gray-900 border-r min-w-[150px] max-w-[200px] cursor-pointer hover:bg-blue-100 transition-colors group h-12"
+                        className="px-4 py-2 text-left text-sm font-medium text-gray-900 border-r min-w-[150px] max-w-[200px] cursor-pointer hover:bg-gray-100 transition-colors group h-12"
                         onClick={() => handleColumnHeaderClick(column)}
                         title="点击进行列批量编辑"
                       >
@@ -518,7 +518,7 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
                       {visibleColumnsList.map((column, colIndex) => (
                         <td
                           key={`${row.__rowIndex}-${column}`}
-                          className="px-4 py-2 text-sm text-gray-900 border-r min-w-[150px] max-w-[200px] cursor-pointer hover:bg-blue-50 transition-colors h-10"
+                          className="px-4 py-2 text-sm text-gray-900 border-r min-w-[150px] max-w-[200px] cursor-pointer hover:bg-gray-50 transition-colors h-10"
                           onClick={() => handleCellClick(row[column], row.__rowIndex, column, colIndex)}
                         >
                           <div className="truncate leading-6 h-6 overflow-hidden">
