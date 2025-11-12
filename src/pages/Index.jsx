@@ -17,11 +17,13 @@ const Index = () => {
     setExcelData(data);
     setFileName(name);
     if (data && data.length > 0) {
+      // 计算实际的列数（排除 __rowIndex）
+      const actualColumns = Object.keys(data[0]).filter(key => key !== '__rowIndex').length;
       setSelectedRange({
         startRow: 0,
         endRow: Math.min(data.length - 1, 9),
         startCol: 0,
-        endCol: data[0] ? Object.keys(data[0]).length - 1 : 0
+        endCol: Math.max(0, actualColumns - 1) // 确保结束列不会小于0，且不超过实际列数
       });
     }
   }, []);
