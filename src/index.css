@@ -76,6 +76,12 @@
   body {
     @apply bg-background text-foreground;
     font-family: 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    /* 添加网格背景 */
+    background-image: 
+      linear-gradient(rgba(0, 0, 0, 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0, 0, 0, 0.03) 1px, transparent 1px);
+    background-size: 20px 20px;
+    background-position: 0 0, 0 0;
   }
   
   h1, h2, h3, h4, h5, h6 {
@@ -123,5 +129,10 @@
   textarea:focus {
     border-color: hsl(var(--border)) !important;
     box-shadow: none !important;
+  }
+
+  /* 为卡片和主要内容区域添加纯色背景，避免网格干扰 */
+  .card-solid-bg {
+    background: hsl(var(--card));
   }
 }

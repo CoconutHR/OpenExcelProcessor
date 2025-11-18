@@ -37,10 +37,10 @@ const Index = () => {
   }, []);
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen">
       <div className="max-w-7xl mx-auto px-6 py-8">
-        {/* 头部标题 */}
-        <div className="mb-8">
+        {/* 头部标题 - 添加纯色背景 */}
+        <div className="mb-8 card-solid-bg rounded-lg p-6 shadow-sm border border-gray-200">
           <div className="flex items-center mb-4">
             <div className="w-12 h-12 bg-gray-900 rounded-lg flex items-center justify-center mr-4">
               <FileSpreadsheet className="h-6 w-6 text-white" />
@@ -57,7 +57,7 @@ const Index = () => {
         {/* 功能特性卡片 */}
         {!excelData && (
           <div className="grid md:grid-cols-3 gap-6 mb-8">
-            <Card className="border-gray-200 hover:border-gray-300 transition-colors">
+            <Card className="border-gray-200 hover:border-gray-300 transition-colors card-solid-bg">
               <CardHeader className="pb-3">
                 <div className="w-10 h-10 bg-gray-100 rounded-lg flex items-center justify-center mb-3">
                   <Upload className="h-5 w-5 text-gray-700" />
@@ -69,7 +69,7 @@ const Index = () => {
               </CardContent>
             </Card>
 
-            <Card className="border-gray-200 hover:border-gray-300 transition-colors">
+            <Card className="border-gray-200 hover:border-gray-300 transition-colors card-solid-bg">
               <CardHeader className="pb-3">
                 <div className="w-10 h-10 bg-gray-100 rounded-lg flex items-center justify-center mb-3">
                   <Eye className="h-5 w-5 text-gray-700" />
@@ -81,7 +81,7 @@ const Index = () => {
               </CardContent>
             </Card>
 
-            <Card className="border-gray-200 hover:border-gray-300 transition-colors">
+            <Card className="border-gray-200 hover:border-gray-300 transition-colors card-solid-bg">
               <CardHeader className="pb-3">
                 <div className="w-10 h-10 bg-gray-100 rounded-lg flex items-center justify-center mb-3">
                   <Settings className="h-5 w-5 text-gray-700" />
@@ -98,7 +98,7 @@ const Index = () => {
         {/* 主要内容区域 */}
         <div className="w-full">
           {!excelData ? (
-            <Card className="border-2 border-dashed border-gray-300 bg-white">
+            <Card className="border-2 border-dashed border-gray-300 card-solid-bg">
               <CardContent className="p-8">
                 <ExcelUploader onFileUpload={handleFileUpload} />
               </CardContent>
@@ -106,7 +106,7 @@ const Index = () => {
           ) : (
             <div className="w-full space-y-6">
               {/* 数据预览区域 */}
-              <Card className="border-gray-200">
+              <Card className="border-gray-200 card-solid-bg">
                 <CardHeader className="flex flex-row items-center justify-between border-b border-gray-100 bg-gray-50">
                   <div>
                     <CardTitle className="flex items-center gap-3 text-gray-900">
@@ -143,17 +143,19 @@ const Index = () => {
               </Card>
 
               {/* 数据提取区域 */}
-              <DataExtractor 
-                data={excelData}
-                onDataChange={handleDataChange}
-                selectedRange={selectedRange}
-              />
+              <div className="card-solid-bg rounded-lg">
+                <DataExtractor 
+                  data={excelData}
+                  onDataChange={handleDataChange}
+                  selectedRange={selectedRange}
+                />
+              </div>
             </div>
           )}
         </div>
 
-        {/* 底部信息 */}
-        <div className="text-center mt-12 text-gray-500 text-sm">
+        {/* 底部信息 - 添加纯色背景 */}
+        <div className="text-center mt-12 text-gray-500 text-sm card-solid-bg rounded-lg p-4 border border-gray-200">
           <p>支持的文件格式: .xlsx, .xls | 最大文件大小: 10MB | 单击单元格查看详情，在预览窗口双击编辑</p>
         </div>
       </div>
