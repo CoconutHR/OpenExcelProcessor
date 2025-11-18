@@ -86,4 +86,42 @@
   .font-mono {
     font-family: 'SF Mono', Monaco, 'Cascadia Code', 'Roboto Mono', Consolas, 'Courier New', monospace;
   }
+
+  /* 移除输入框的黑色边框焦点样式 */
+  input:focus,
+  textarea:focus,
+  select:focus {
+    outline: none !important;
+    box-shadow: none !important;
+    border-color: hsl(var(--border)) !important;
+  }
+
+  /* 确保 shadcn/ui 输入组件也应用这个样式 */
+  .focus\:ring-2:focus {
+    --tw-ring-opacity: 0 !important;
+  }
+
+  .focus\:ring-ring:focus {
+    --tw-ring-color: transparent !important;
+  }
+
+  .focus\:border-ring:focus {
+    border-color: hsl(var(--border)) !important;
+  }
+
+  /* 移除所有可能的焦点环 */
+  *:focus {
+    outline: none !important;
+    box-shadow: none !important;
+  }
+
+  /* 保持输入框的基本边框样式，但移除焦点时的黑色边框 */
+  input[type="text"]:focus,
+  input[type="number"]:focus,
+  input[type="email"]:focus,
+  input[type="password"]:focus,
+  textarea:focus {
+    border-color: hsl(var(--border)) !important;
+    box-shadow: none !important;
+  }
 }
