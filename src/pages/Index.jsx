@@ -46,7 +46,7 @@ const Index = () => {
               <FileSpreadsheet className="h-6 w-6 text-white" />
             </div>
             <div>
-              <h1 className="text-3xl font-semibold text-gray-900">Excel数据解析处理</h1>
+              <h1 className="text-3xl font-semibold text-gray-900">Excel数据解析处理器</h1>
               <p className="text-gray-600 mt-1">
                 高效的数据处理工具，支持在线编辑、筛选、范围选择和数据提取
               </p>
