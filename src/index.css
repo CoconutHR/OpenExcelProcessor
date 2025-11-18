@@ -135,4 +135,124 @@
   .card-solid-bg {
     background: hsl(var(--card));
   }
+
+  /* 自定义滚动条样式 - 配合主题色彩 */
+  /* Webkit 浏览器滚动条样式 */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: hsl(var(--secondary));
+    border-radius: 4px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: hsl(var(--muted-foreground) / 0.3);
+    border-radius: 4px;
+    transition: background-color 0.2s ease;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--muted-foreground) / 0.5);
+  }
+
+  ::-webkit-scrollbar-thumb:active {
+    background: hsl(var(--muted-foreground) / 0.7);
+  }
+
+  ::-webkit-scrollbar-corner {
+    background: hsl(var(--secondary));
+  }
+
+  /* Firefox 滚动条样式 */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--muted-foreground) / 0.3) hsl(var(--secondary));
+  }
+
+  /* 深色模式下的滚动条样式 */
+  .dark ::-webkit-scrollbar-track {
+    background: hsl(var(--secondary));
+  }
+
+  .dark ::-webkit-scrollbar-thumb {
+    background: hsl(var(--muted-foreground) / 0.4);
+  }
+
+  .dark ::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--muted-foreground) / 0.6);
+  }
+
+  .dark ::-webkit-scrollbar-thumb:active {
+    background: hsl(var(--muted-foreground) / 0.8);
+  }
+
+  .dark ::-webkit-scrollbar-corner {
+    background: hsl(var(--secondary));
+  }
+
+  .dark * {
+    scrollbar-color: hsl(var(--muted-foreground) / 0.4) hsl(var(--secondary));
+  }
+
+  /* 特殊区域的滚动条样式优化 */
+  .scroll-area-viewport::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  .scroll-area-viewport::-webkit-scrollbar-thumb {
+    background: hsl(var(--muted-foreground) / 0.2);
+    border-radius: 3px;
+  }
+
+  .scroll-area-viewport::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--muted-foreground) / 0.4);
+  }
+
+  /* 表格滚动区域的滚动条样式 */
+  .table-scroll-container::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  .table-scroll-container::-webkit-scrollbar-track {
+    background: hsl(var(--card));
+    border: 1px solid hsl(var(--border));
+    border-radius: 5px;
+  }
+
+  .table-scroll-container::-webkit-scrollbar-thumb {
+    background: linear-gradient(180deg, 
+      hsl(var(--muted-foreground) / 0.4) 0%, 
+      hsl(var(--muted-foreground) / 0.3) 100%);
+    border-radius: 5px;
+    border: 1px solid hsl(var(--border));
+  }
+
+  .table-scroll-container::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(180deg, 
+      hsl(var(--muted-foreground) / 0.6) 0%, 
+      hsl(var(--muted-foreground) / 0.5) 100%);
+  }
+
+  /* 对话框内滚动条样式 */
+  .dialog-scroll::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .dialog-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .dialog-scroll::-webkit-scrollbar-thumb {
+    background: hsl(var(--muted-foreground) / 0.2);
+    border-radius: 3px;
+  }
+
+  .dialog-scroll::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--muted-foreground) / 0.3);
+  }
 }
