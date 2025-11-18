@@ -9,6 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
+import { Switch } from '@/components/ui/switch';
 import { 
   Search, 
   Key, 
@@ -19,7 +20,8 @@ import {
   Copy,
   Download,
   ArrowRight,
-  Settings
+  Settings,
+  Columns
 } from 'lucide-react';
 
 const DataExtractor = ({ data, onDataChange, selectedRange }) => {
@@ -34,6 +36,10 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
   // 新增状态：保留花括号选项和自定义分隔符
   const [keepBraces, setKeepBraces] = useState(false);
   const [customSeparator, setCustomSeparator] = useState(';');
+  
+  // 新增状态：分列提取模式
+  const [enableSeparateColumns, setEnableSeparateColumns] = useState(false);
+  const [columnPrefix, setColumnPrefix] = useState('');
 
   // 获取可用的列
   const availableColumns = useMemo(() => {
@@ -96,6 +102,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     setExtractedKeyValues(keyValues);
     setSelectedKeys([]);
     setNewColumnName('');
+    setColumnPrefix('');
   };
 
   // 处理键选择
@@ -114,36 +121,73 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     setCustomSeparator(processedValue);
   };
 
-  // 应用键值对提取到整列
+  // 应用键值对提取到整列 - 支持分列模式
   const applyKeyValueExtraction = () => {
-    if (!selectedCell || selectedKeys.length === 0 || !newColumnName.trim()) {
-      alert('请选择要提取的键并输入新列名');
+    if (!selectedCell || selectedKeys.length === 0) {
+      alert('请选择要提取的键');
       return;
+    }
+
+    // 验证列名输入
+    if (enableSeparateColumns) {
+      if (!columnPrefix.trim()) {
+        alert('请输入列名前缀');
+        return;
+      }
+    } else {
+      if (!newColumnName.trim()) {
+        alert('请输入新列名');
+        return;
+      }
     }
 
     const { columnName } = selectedCell;
     const updatedData = [...data];
     
-    // 为每一行添加新列
-    updatedData.forEach(row => {
-      const cellContent = row[columnName];
-      const keyValues = parseKeyValuePairs(cellContent);
-      
-      // 提取选中的键值对
-      const extractedValues = selectedKeys.map(selectedKey => {
-        const found = keyValues.find(kv => kv.key === selectedKey);
-        if (!found) return '';
+    if (enableSeparateColumns) {
+      // 分列模式：为每个键创建单独的列
+      selectedKeys.forEach(selectedKey => {
+        const newColName = `${columnPrefix.trim()}_${selectedKey}`;
         
-        // 根据用户选择决定是否保留花括号
-        if (keepBraces) {
-          return `{${found.key}:${found.value}}`;
-        } else {
-          return `${found.key}:${found.value}`;
-        }
-      }).filter(v => v).join(customSeparator);
-      
-      row[newColumnName.trim()] = extractedValues;
-    });
+        updatedData.forEach(row => {
+          const cellContent = row[columnName];
+          const keyValues = parseKeyValuePairs(cellContent);
+          const found = keyValues.find(kv => kv.key === selectedKey);
+          
+          if (found) {
+            // 根据用户选择决定是否保留花括号
+            if (keepBraces) {
+              row[newColName] = `{${found.key}:${found.value}}`;
+            } else {
+              row[newColName] = `${found.key}:${found.value}`;
+            }
+          } else {
+            row[newColName] = '';
+          }
+        });
+      });
+    } else {
+      // 合并模式：所有键值对合并到一个列
+      updatedData.forEach(row => {
+        const cellContent = row[columnName];
+        const keyValues = parseKeyValuePairs(cellContent);
+        
+        // 提取选中的键值对
+        const extractedValues = selectedKeys.map(selectedKey => {
+          const found = keyValues.find(kv => kv.key === selectedKey);
+          if (!found) return '';
+          
+          // 根据用户选择决定是否保留花括号
+          if (keepBraces) {
+            return `{${found.key}:${found.value}}`;
+          } else {
+            return `${found.key}:${found.value}`;
+          }
+        }).filter(v => v).join(customSeparator);
+        
+        row[newColumnName.trim()] = extractedValues;
+      });
+    }
 
     onDataChange(updatedData);
     
@@ -152,6 +196,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     setExtractedKeyValues([]);
     setSelectedKeys([]);
     setNewColumnName('');
+    setColumnPrefix('');
   };
 
   // 应用关键字提取到整列
@@ -193,7 +238,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     });
   };
 
-  // 预览键值对提取结果
+  // 预览键值对提取结果 - 支持分列模式
   const previewKeyValueExtraction = () => {
     if (!selectedCell || selectedKeys.length === 0) return '';
     
@@ -202,18 +247,31 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     const cellContent = sampleRow[columnName];
     const keyValues = parseKeyValuePairs(cellContent);
     
-    const extractedValues = selectedKeys.map(selectedKey => {
-      const found = keyValues.find(kv => kv.key === selectedKey);
-      if (!found) return '';
+    if (enableSeparateColumns) {
+      // 分列模式预览
+      const previewColumns = selectedKeys.map(selectedKey => {
+        const found = keyValues.find(kv => kv.key === selectedKey);
+        if (!found) return `${columnPrefix.trim() || '[前缀]'}_${selectedKey}: [空]`;
+        
+        const value = keepBraces ? `{${found.key}:${found.value}}` : `${found.key}:${found.value}`;
+        return `${columnPrefix.trim() || '[前缀]'}_${selectedKey}: ${value}`;
+      });
+      return previewColumns.join('\n');
+    } else {
+      // 合并模式预览
+      const extractedValues = selectedKeys.map(selectedKey => {
+        const found = keyValues.find(kv => kv.key === selectedKey);
+        if (!found) return '';
+        
+        if (keepBraces) {
+          return `{${found.key}:${found.value}}`;
+        } else {
+          return `${found.key}:${found.value}`;
+        }
+      }).filter(v => v).join(customSeparator);
       
-      if (keepBraces) {
-        return `{${found.key}:${found.value}}`;
-      } else {
-        return `${found.key}:${found.value}`;
-      }
-    }).filter(v => v).join(customSeparator);
-    
-    return extractedValues;
+      return extractedValues;
+    }
   };
 
   return (
@@ -347,11 +405,73 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
 
                       {selectedKeys.length > 0 && (
                         <div className="space-y-4">
-                          {/* 提取选项设置 */}
+                          {/* 提取模式选择 */}
                           <div className="p-4 bg-gray-50 rounded-lg space-y-4">
-                            <h5 className="font-medium text-sm">提取选项设置</h5>
+                            <div className="flex items-center justify-between">
+                              <h5 className="font-medium text-sm">提取模式设置</h5>
+                              <div className="flex items-center space-x-2">
+                                <Columns className="h-4 w-4 text-gray-600" />
+                                <Label htmlFor="separate-columns" className="text-sm cursor-pointer">
+                                  分列提取模式
+                                </Label>
+                                <Switch
+                                  id="separate-columns"
+                                  checked={enableSeparateColumns}
+                                  onCheckedChange={setEnableSeparateColumns}
+                                />
+                              </div>
+                            </div>
                             
-                            {/* 保留花括号选项 */}
+                            <div className="p-3 bg-white border rounded-lg">
+                              <div className="text-sm text-gray-700 space-y-2">
+                                <div className="flex items-center gap-2">
+                                  <div className={`w-3 h-3 rounded-full ${enableSeparateColumns ? 'bg-blue-500' : 'bg-gray-300'}`}></div>
+                                  <span className="font-medium">
+                                    {enableSeparateColumns ? '分列模式' : '合并模式'}
+                                  </span>
+                                </div>
+                                <p className="text-xs">
+                                  {enableSeparateColumns 
+                                    ? '为每个选中的键创建单独的列，便于后续数据分析和筛选'
+                                    : '将所有选中的键值对合并到一个列中，使用自定义分隔符分隔'
+                                  }
+                                </p>
+                              </div>
+                            </div>
+
+                            {/* 列名设置 */}
+                            {enableSeparateColumns ? (
+                              <div className="space-y-2">
+                                <Label htmlFor="column-prefix" className="text-sm">
+                                  列名前缀
+                                </Label>
+                                <Input
+                                  id="column-prefix"
+                                  value={columnPrefix}
+                                  onChange={(e) => setColumnPrefix(e.target.value)}
+                                  placeholder="输入列名前缀，如：提取"
+                                  className="flex-1"
+                                />
+                                <p className="text-xs text-gray-500">
+                                  将为每个键创建列：{columnPrefix || '[前缀]'}_键名
+                                </p>
+                              </div>
+                            ) : (
+                              <div className="space-y-2">
+                                <Label htmlFor="new-column-name" className="text-sm">
+                                  新列名称
+                                </Label>
+                                <Input
+                                  id="new-column-name"
+                                  value={newColumnName}
+                                  onChange={(e) => setNewColumnName(e.target.value)}
+                                  placeholder="输入新列的名称"
+                                  className="flex-1"
+                                />
+                              </div>
+                            )}
+                            
+                            {/* 格式选项 */}
                             <div className="flex items-center space-x-2">
                               <Checkbox
                                 id="keep-braces"
@@ -363,61 +483,56 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                               </label>
                             </div>
                             
-                            {/* 分隔符设置 */}
-                            <div className="space-y-2">
-                              <Label htmlFor="separator" className="text-sm">
-                                多个键值对的分隔符
-                              </Label>
-                              <div className="flex gap-2">
-                                <Input
-                                  id="separator"
-                                  value={customSeparator}
-                                  onChange={(e) => handleSeparatorChange(e.target.value)}
-                                  placeholder="输入分隔符"
-                                  className="flex-1"
-                                />
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => setCustomSeparator('\n')}
-                                  className="whitespace-nowrap"
-                                >
-                                  换行
-                                </Button>
+                            {/* 分隔符设置 - 仅在合并模式下显示 */}
+                            {!enableSeparateColumns && (
+                              <div className="space-y-2">
+                                <Label htmlFor="separator" className="text-sm">
+                                  多个键值对的分隔符
+                                </Label>
+                                <div className="flex gap-2">
+                                  <Input
+                                    id="separator"
+                                    value={customSeparator}
+                                    onChange={(e) => handleSeparatorChange(e.target.value)}
+                                    placeholder="输入分隔符"
+                                    className="flex-1"
+                                  />
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setCustomSeparator('\n')}
+                                    className="whitespace-nowrap"
+                                  >
+                                    换行
+                                  </Button>
+                                </div>
+                                <p className="text-xs text-gray-500">
+                                  支持输入 \n 表示换行符，或点击"换行"按钮快速设置
+                                </p>
                               </div>
-                              <p className="text-xs text-gray-500">
-                                支持输入 \n 表示换行符，或点击"换行"按钮快速设置
-                              </p>
-                            </div>
+                            )}
                             
                             {/* 预览效果 */}
                             {selectedKeys.length > 0 && (
                               <div className="space-y-2">
                                 <Label className="text-sm">预览效果:</Label>
-                                <div className="p-2 bg-white border rounded text-sm font-mono">
+                                <div className="p-2 bg-white border rounded text-sm font-mono whitespace-pre-wrap">
                                   {previewKeyValueExtraction() || '暂无预览'}
                                 </div>
                               </div>
                             )}
                           </div>
 
-                          <div>
-                            <Label htmlFor="new-column-name">新列名称</Label>
-                            <Input
-                              id="new-column-name"
-                              value={newColumnName}
-                              onChange={(e) => setNewColumnName(e.target.value)}
-                              placeholder="输入新列的名称"
-                              className="mt-1"
-                            />
-                          </div>
                           <Button 
                             onClick={applyKeyValueExtraction}
-                            disabled={!newColumnName.trim()}
+                            disabled={enableSeparateColumns ? !columnPrefix.trim() : !newColumnName.trim()}
                             className="w-full"
                           >
                             <Plus className="h-4 w-4 mr-2" />
-                            应用键值对解析规则到整列 ({selectedKeys.length} 个键)
+                            {enableSeparateColumns 
+                              ? `应用分列提取 (${selectedKeys.length} 个键 → ${selectedKeys.length} 列)`
+                              : `应用合并提取 (${selectedKeys.length} 个键 → 1 列)`
+                            }
                           </Button>
                         </div>
                       )}
