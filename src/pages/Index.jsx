@@ -98,7 +98,13 @@ const Index = () => {
         {/* 主要内容区域 */}
         <div className="w-full">
           {!excelData ? (
-            <Card className="border-2 border-dashed border-gray-300 card-solid-bg">
+            <Card 
+              className="card-solid-bg"
+              style={{
+                border: '1px dashed rgb(229, 231, 235)', // border-gray-200
+                borderRadius: '0.5rem'
+              }}
+            >
               <CardContent className="p-8">
                 <ExcelUploader onFileUpload={handleFileUpload} />
               </CardContent>
