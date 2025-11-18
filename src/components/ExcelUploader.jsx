@@ -1,4 +1,3 @@
-
 import * as XLSX from 'xlsx';
 import { FileSpreadsheet, Upload, AlertCircle } from 'lucide-react';
 import React, { useCallback, useState } from 'react';
@@ -108,13 +107,17 @@ const ExcelUploader = ({ onFileUpload }) => {
     <div className="w-full max-w-2xl mx-auto">
       <div
         className={`
-          border-2 border-dashed rounded-lg p-8 text-center transition-all duration-200
+          border border-dashed rounded-lg p-8 text-center transition-all duration-200
           ${isDragging 
-            ? 'border-gray-400 bg-gray-50' 
-            : 'border-gray-300 hover:border-gray-400 hover:bg-gray-50'
+            ? 'border-gray-300 bg-gray-50' 
+            : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50'
           }
           ${isLoading ? 'opacity-50 pointer-events-none' : ''}
         `}
+        style={{
+          borderWidth: '1px',
+          borderStyle: 'dashed'
+        }}
         onDrop={handleDrop}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
