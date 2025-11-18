@@ -114,6 +114,17 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     }
   };
 
+  // 全选键值对
+  const handleSelectAllKeys = () => {
+    const allKeys = extractedKeyValues.map(kv => kv.key);
+    setSelectedKeys(allKeys);
+  };
+
+  // 全不选键值对
+  const handleDeselectAllKeys = () => {
+    setSelectedKeys([]);
+  };
+
   // 处理分隔符输入，支持换行符
   const handleSeparatorChange = (value) => {
     // 将 \n 转换为实际的换行符
@@ -384,7 +395,17 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
 
                   {extractedKeyValues.length > 0 && (
                     <div>
-                      <h4 className="font-medium mb-3">选择要提取的键值对:</h4>
+                      <div className="flex items-center justify-between mb-3">
+                        <h4 className="font-medium">选择要提取的键值对:</h4>
+                        <div className="flex gap-2">
+                          <Button variant="outline" size="sm" onClick={handleSelectAllKeys}>
+                            全选
+                          </Button>
+                          <Button variant="outline" size="sm" onClick={handleDeselectAllKeys}>
+                            全不选
+                          </Button>
+                        </div>
+                      </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
                         {extractedKeyValues.map((kv, index) => (
                           <div key={index} className="flex items-start space-x-2 p-3 border rounded-lg">
