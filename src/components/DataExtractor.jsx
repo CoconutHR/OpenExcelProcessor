@@ -141,10 +141,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
 
     // 验证列名输入
     if (enableSeparateColumns) {
-      if (!columnPrefix.trim()) {
-        alert('请输入列名前缀');
-        return;
-      }
+      // 分列模式允许前缀为空
     } else {
       if (!newColumnName.trim()) {
         alert('请输入新列名');
@@ -158,7 +155,8 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     if (enableSeparateColumns) {
       // 分列模式：为每个键创建单独的列
       selectedKeys.forEach(selectedKey => {
-        const newColName = `${columnPrefix.trim()}_${selectedKey}`;
+        // 如果前缀为空，直接使用键名作为列名，否则添加前缀
+        const newColName = columnPrefix.trim() ? `${columnPrefix.trim()}${selectedKey}` : selectedKey;
         
         updatedData.forEach(row => {
           const cellContent = row[columnName];
@@ -262,10 +260,11 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
       // 分列模式预览
       const previewColumns = selectedKeys.map(selectedKey => {
         const found = keyValues.find(kv => kv.key === selectedKey);
-        if (!found) return `${columnPrefix.trim() || '[前缀]'}_${selectedKey}: [空]`;
+        const colName = columnPrefix.trim() ? `${columnPrefix.trim()}${selectedKey}` : selectedKey;
+        if (!found) return `${colName}: [空]`;
         
         const value = keepBraces ? `{${found.key}:${found.value}}` : `${found.key}:${found.value}`;
-        return `${columnPrefix.trim() || '[前缀]'}_${selectedKey}: ${value}`;
+        return `${colName}: ${value}`;
       });
       return previewColumns.join('\n');
     } else {
@@ -446,7 +445,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                             <div className="p-3 bg-white border rounded-lg">
                               <div className="text-sm text-gray-700 space-y-2">
                                 <div className="flex items-center gap-2">
-                                  <div className={`w-3 h-3 rounded-full ${enableSeparateColumns ? 'bg-blue-500' : 'bg-gray-300'}`}></div>
                                   <span className="font-medium">
                                     {enableSeparateColumns ? '分列模式' : '合并模式'}
                                   </span>
@@ -464,17 +462,20 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                             {enableSeparateColumns ? (
                               <div className="space-y-2">
                                 <Label htmlFor="column-prefix" className="text-sm">
-                                  列名前缀
+                                  列名前缀（可选）
                                 </Label>
                                 <Input
                                   id="column-prefix"
                                   value={columnPrefix}
                                   onChange={(e) => setColumnPrefix(e.target.value)}
-                                  placeholder="输入列名前缀，如：提取"
+                                  placeholder="输入列名前缀，留空则直接使用键名"
                                   className="flex-1"
                                 />
                                 <p className="text-xs text-gray-500">
-                                  将为每个键创建列：{columnPrefix || '[前缀]'}_键名
+                                  {columnPrefix.trim() 
+                                    ? `将为每个键创建列：${columnPrefix.trim()}键名`
+                                    : '将直接使用键名作为列名'
+                                  }
                                 </p>
                               </div>
                             ) : (
@@ -546,7 +547,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
 
                           <Button 
                             onClick={applyKeyValueExtraction}
-                            disabled={enableSeparateColumns ? !columnPrefix.trim() : !newColumnName.trim()}
+                            disabled={!enableSeparateColumns && !newColumnName.trim()}
                             className="w-full"
                           >
                             <Plus className="h-4 w-4 mr-2" />
