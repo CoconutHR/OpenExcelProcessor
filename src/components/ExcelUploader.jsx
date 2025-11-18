@@ -1,9 +1,9 @@
-import React, { useCallback, useState } from 'react';
-import { Upload, FileSpreadsheet, AlertCircle } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-import * as XLSX from 'xlsx';
 
+import * as XLSX from 'xlsx';
+import { FileSpreadsheet, Upload, AlertCircle } from 'lucide-react';
+import React, { useCallback, useState } from 'react';
+import { AlertDescription, Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 const ExcelUploader = ({ onFileUpload }) => {
   const [isDragging, setIsDragging] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -110,8 +110,8 @@ const ExcelUploader = ({ onFileUpload }) => {
         className={`
           border-2 border-dashed rounded-lg p-8 text-center transition-all duration-200
           ${isDragging 
-            ? 'border-blue-500 bg-blue-50' 
-            : 'border-gray-300 hover:border-blue-400 hover:bg-gray-50'
+            ? 'border-gray-400 bg-gray-50' 
+            : 'border-gray-300 hover:border-gray-400 hover:bg-gray-50'
           }
           ${isLoading ? 'opacity-50 pointer-events-none' : ''}
         `}
@@ -120,11 +120,11 @@ const ExcelUploader = ({ onFileUpload }) => {
         onDragLeave={handleDragLeave}
       >
         <div className="flex flex-col items-center space-y-4">
-          <div className="p-4 bg-blue-100 rounded-full">
+          <div className="w-16 h-16 bg-gray-100 rounded-lg flex items-center justify-center">
             {isLoading ? (
-              <div className="animate-spin h-8 w-8 border-2 border-blue-600 border-t-transparent rounded-full" />
+              <div className="animate-spin h-8 w-8 border-2 border-gray-600 border-t-transparent rounded-full" />
             ) : (
-              <FileSpreadsheet className="h-8 w-8 text-blue-600" />
+              <FileSpreadsheet className="h-8 w-8 text-gray-600" />
             )}
           </div>
           
@@ -142,7 +142,7 @@ const ExcelUploader = ({ onFileUpload }) => {
               variant="default"
               disabled={isLoading}
               onClick={() => document.getElementById('file-input')?.click()}
-              className="flex items-center gap-2"
+              className="flex items-center gap-2 bg-gray-900 hover:bg-gray-800 text-white"
             >
               <Upload className="h-4 w-4" />
               选择文件
@@ -156,9 +156,9 @@ const ExcelUploader = ({ onFileUpload }) => {
       </div>
 
       {error && (
-        <Alert variant="destructive" className="mt-4">
+        <Alert variant="destructive" className="mt-4 border-red-200 bg-red-50">
           <AlertCircle className="h-4 w-4" />
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription className="text-red-800">{error}</AlertDescription>
         </Alert>
       )}
 

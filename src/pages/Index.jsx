@@ -37,58 +37,68 @@ const Index = () => {
   }, []);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-indigo-50">
-      <div className="container mx-auto px-4 py-8">
+    <div className="min-h-screen bg-gray-50">
+      <div className="max-w-7xl mx-auto px-6 py-8">
         {/* 头部标题 */}
-        <div className="text-center mb-8">
-          <div className="flex items-center justify-center mb-4">
-            <FileSpreadsheet className="h-12 w-12 text-blue-600 mr-3" />
-            <h1 className="text-4xl font-bold text-gray-900">Excel数据解析处理</h1>
+        <div className="mb-8">
+          <div className="flex items-center mb-4">
+            <div className="w-12 h-12 bg-gray-900 rounded-lg flex items-center justify-center mr-4">
+              <FileSpreadsheet className="h-6 w-6 text-white" />
+            </div>
+            <div>
+              <h1 className="text-3xl font-semibold text-gray-900">Excel数据解析处理</h1>
+              <p className="text-gray-600 mt-1">
+                高效的数据处理工具，支持在线编辑、筛选、范围选择和数据提取
+              </p>
+            </div>
           </div>
-          <p className="text-xl text-gray-600 max-w-2xl mx-auto">
-            上传您的 Excel 文件，智能解析表格数据，支持在线编辑、筛选、范围选择和数据提取
-          </p>
         </div>
 
         {/* 功能特性卡片 */}
         {!excelData && (
           <div className="grid md:grid-cols-3 gap-6 mb-8">
-            <Card className="text-center hover:shadow-lg transition-shadow">
-              <CardHeader>
-                <Upload className="h-8 w-8 text-blue-600 mx-auto mb-2" />
-                <CardTitle className="text-lg">快速上传</CardTitle>
+            <Card className="border-gray-200 hover:border-gray-300 transition-colors">
+              <CardHeader className="pb-3">
+                <div className="w-10 h-10 bg-gray-100 rounded-lg flex items-center justify-center mb-3">
+                  <Upload className="h-5 w-5 text-gray-700" />
+                </div>
+                <CardTitle className="text-lg text-gray-900">快速上传</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-gray-600">支持 .xlsx、.xls 格式文件，拖拽或点击上传</p>
+                <p className="text-gray-600 text-sm">支持 .xlsx、.xls 格式文件，拖拽或点击上传</p>
               </CardContent>
             </Card>
 
-            <Card className="text-center hover:shadow-lg transition-shadow">
-              <CardHeader>
-                <Eye className="h-8 w-8 text-green-600 mx-auto mb-2" />
-                <CardTitle className="text-lg">预览编辑</CardTitle>
+            <Card className="border-gray-200 hover:border-gray-300 transition-colors">
+              <CardHeader className="pb-3">
+                <div className="w-10 h-10 bg-gray-100 rounded-lg flex items-center justify-center mb-3">
+                  <Eye className="h-5 w-5 text-gray-700" />
+                </div>
+                <CardTitle className="text-lg text-gray-900">预览编辑</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-gray-600">单击查看详情，在预览窗口双击编辑内容和列名</p>
+                <p className="text-gray-600 text-sm">单击查看详情，在预览窗口双击编辑内容和列名</p>
               </CardContent>
             </Card>
 
-            <Card className="text-center hover:shadow-lg transition-shadow">
-              <CardHeader>
-                <Settings className="h-8 w-8 text-purple-600 mx-auto mb-2" />
-                <CardTitle className="text-lg">智能提取</CardTitle>
+            <Card className="border-gray-200 hover:border-gray-300 transition-colors">
+              <CardHeader className="pb-3">
+                <div className="w-10 h-10 bg-gray-100 rounded-lg flex items-center justify-center mb-3">
+                  <Settings className="h-5 w-5 text-gray-700" />
+                </div>
+                <CardTitle className="text-lg text-gray-900">智能提取</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-gray-600">键值对解析和关键字提取，智能分析数据内容</p>
+                <p className="text-gray-600 text-sm">键值对解析和关键字提取，智能分析数据内容</p>
               </CardContent>
             </Card>
           </div>
         )}
 
         {/* 主要内容区域 */}
-        <div className="max-w-6xl mx-auto">
+        <div className="w-full">
           {!excelData ? (
-            <Card className="border-2 border-dashed border-blue-200 bg-blue-50/50">
+            <Card className="border-2 border-dashed border-gray-300 bg-white">
               <CardContent className="p-8">
                 <ExcelUploader onFileUpload={handleFileUpload} />
               </CardContent>
@@ -96,11 +106,13 @@ const Index = () => {
           ) : (
             <div className="w-full space-y-6">
               {/* 数据预览区域 */}
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between">
+              <Card className="border-gray-200">
+                <CardHeader className="flex flex-row items-center justify-between border-b border-gray-100 bg-gray-50">
                   <div>
-                    <CardTitle className="flex items-center gap-2">
-                      <FileSpreadsheet className="h-5 w-5" />
+                    <CardTitle className="flex items-center gap-3 text-gray-900">
+                      <div className="w-8 h-8 bg-gray-900 rounded-md flex items-center justify-center">
+                        <FileSpreadsheet className="h-4 w-4 text-white" />
+                      </div>
                       {fileName}
                     </CardTitle>
                     <p className="text-sm text-gray-600 mt-1">
@@ -114,11 +126,12 @@ const Index = () => {
                       setExcelData(null);
                       setFileName('');
                     }}
+                    className="border-gray-300 text-gray-700 hover:bg-gray-50"
                   >
                     重新上传
                   </Button>
                 </CardHeader>
-                <CardContent>
+                <CardContent className="p-0">
                   <DataViewer 
                     data={excelData} 
                     range={selectedRange} 
@@ -140,7 +153,7 @@ const Index = () => {
         </div>
 
         {/* 底部信息 */}
-        <div className="text-center mt-12 text-gray-500">
+        <div className="text-center mt-12 text-gray-500 text-sm">
           <p>支持的文件格式: .xlsx, .xls | 最大文件大小: 10MB | 单击单元格查看详情，在预览窗口双击编辑</p>
         </div>
       </div>

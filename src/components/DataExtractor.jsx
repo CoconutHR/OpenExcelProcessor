@@ -1,29 +1,17 @@
-import React, { useState, useMemo } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Checkbox } from '@/components/ui/checkbox';
+
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
+import { CardContent, CardHeader, Card, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import React, { useMemo, useState } from 'react';
+import { Label } from '@/components/ui/label';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
-import { 
-  Search, 
-  Key, 
-  FileText, 
-  Plus, 
-  X, 
-  Check, 
-  Copy,
-  Download,
-  ArrowRight,
-  Settings,
-  Columns
-} from 'lucide-react';
-
+import { SelectItem, Select, SelectContent, SelectValue, SelectTrigger } from '@/components/ui/select';
+import { Copy, Search, X, Check, Columns, FileText, Plus, Download, ArrowRight, Key, Settings } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 const DataExtractor = ({ data, onDataChange, selectedRange }) => {
   const [extractionType, setExtractionType] = useState('keyvalue');
   const [selectedCell, setSelectedCell] = useState(null);
@@ -285,38 +273,40 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
   };
 
   return (
-    <Card className="w-full">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Search className="h-5 w-5" />
+    <Card className="w-full border-gray-200">
+      <CardHeader className="border-b border-gray-100 bg-gray-50">
+        <CardTitle className="flex items-center gap-3 text-gray-900">
+          <div className="w-8 h-8 bg-gray-900 rounded-md flex items-center justify-center">
+            <Search className="h-4 w-4 text-white" />
+          </div>
           数据提取工具
         </CardTitle>
       </CardHeader>
-      <CardContent>
+      <CardContent className="p-6">
         <Tabs value={extractionType} onValueChange={setExtractionType}>
-          <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="keyvalue" className="flex items-center gap-2">
+          <TabsList className="grid w-full grid-cols-2 bg-gray-100">
+            <TabsTrigger value="keyvalue" className="flex items-center gap-2 data-[state=active]:bg-white data-[state=active]:text-gray-900">
               <Key className="h-4 w-4" />
               键值对解析
             </TabsTrigger>
-            <TabsTrigger value="keyword" className="flex items-center gap-2">
+            <TabsTrigger value="keyword" className="flex items-center gap-2 data-[state=active]:bg-white data-[state=active]:text-gray-900">
               <FileText className="h-4 w-4" />
               行关键字解析
             </TabsTrigger>
           </TabsList>
 
           {/* 键值对解析 */}
-          <TabsContent value="keyvalue" className="space-y-6">
+          <TabsContent value="keyvalue" className="space-y-6 mt-6">
             <div>
-              <h3 className="text-lg font-medium mb-3">键值对解析</h3>
+              <h3 className="text-lg font-semibold text-gray-900 mb-3">键值对解析</h3>
               <p className="text-sm text-gray-600 mb-4">
                 选择包含 {'{键:值}'} 格式数据的单元格，系统将自动解析并让您选择要提取的键值对
               </p>
 
               {/* 数据表格 - 用于选择单元格，优化横向滚动 */}
-              <div className="border rounded-lg mb-4">
-                <div className="p-3 bg-gray-50 border-b">
-                  <h4 className="font-medium">点击单元格进行键值对解析</h4>
+              <div className="border border-gray-200 rounded-lg mb-4">
+                <div className="p-4 bg-gray-50 border-b border-gray-200">
+                  <h4 className="font-medium text-gray-900">点击单元格进行键值对解析</h4>
                   <p className="text-sm text-gray-500 mt-1">表格支持左右滑动查看所有列，可以拖动横向滚动条</p>
                 </div>
                 
@@ -328,14 +318,14 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                     <div className="min-w-max">
                       <table className="w-full border-collapse">
                         <thead className="sticky top-0 z-10">
-                          <tr className="border-b bg-gray-50">
-                            <th className="px-3 py-2 text-left text-sm font-medium sticky left-0 bg-gray-50 z-20 border-r min-w-[80px] shadow-sm">
+                          <tr className="border-b border-gray-200 bg-gray-50">
+                            <th className="px-3 py-2 text-left text-sm font-semibold sticky left-0 bg-gray-50 z-20 border-r border-gray-200 min-w-[80px] shadow-sm text-gray-900">
                               行号
                             </th>
                             {availableColumns.map(col => (
-                              <th key={col} className="px-3 py-2 text-left text-sm font-medium min-w-[150px] max-w-[200px] border-r bg-gray-50">
+                              <th key={col} className="px-3 py-2 text-left text-sm font-semibold min-w-[150px] max-w-[200px] border-r border-gray-200 bg-gray-50 text-gray-900">
                                 <div className="flex flex-col">
-                                  <span className="truncate font-medium">{col}</span>
+                                  <span className="truncate font-semibold">{col}</span>
                                   <span className="text-xs text-gray-500 font-normal">
                                     列 {availableColumns.indexOf(col) + 1}
                                   </span>
@@ -346,20 +336,20 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                         </thead>
                         <tbody>
                           {displayData.map((row, index) => (
-                            <tr key={row.__rowIndex || index} className="border-b hover:bg-gray-50">
-                              <td className="px-3 py-2 text-sm font-medium sticky left-0 bg-white z-10 border-r shadow-sm">
+                            <tr key={row.__rowIndex || index} className="border-b border-gray-100 hover:bg-gray-50">
+                              <td className="px-3 py-2 text-sm font-medium sticky left-0 bg-white z-10 border-r border-gray-200 shadow-sm text-gray-600">
                                 {(row.__rowIndex || 0) + 1}
                               </td>
                               {availableColumns.map(col => (
                                 <td
                                   key={col}
-                                  className={`px-3 py-2 text-sm cursor-pointer hover:bg-blue-50 transition-colors border-r min-w-[150px] max-w-[200px] ${
+                                  className={`px-3 py-2 text-sm cursor-pointer hover:bg-gray-50 transition-colors border-r border-gray-200 min-w-[150px] max-w-[200px] ${
                                     selectedCell?.rowIndex === (row.__rowIndex || index) && 
-                                    selectedCell?.columnName === col ? 'bg-blue-100' : ''
+                                    selectedCell?.columnName === col ? 'bg-gray-100' : ''
                                   }`}
                                   onClick={() => handleCellSelect(row.__rowIndex || index, col)}
                                 >
-                                  <div className="truncate">
+                                  <div className="truncate text-gray-900">
                                     {row[col] ? String(row[col]).substring(0, 50) + (String(row[col]).length > 50 ? '...' : '') : ''}
                                   </div>
                                 </td>
@@ -383,8 +373,8 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
               {/* 解析结果 */}
               {selectedCell && (
                 <div className="space-y-4">
-                  <div className="p-4 bg-blue-50 rounded-lg">
-                    <h4 className="font-medium mb-2">
+                  <div className="p-4 bg-gray-50 rounded-lg border border-gray-200">
+                    <h4 className="font-medium mb-2 text-gray-900">
                       已选择: 第 {selectedCell.rowIndex + 1} 行，{selectedCell.columnName} 列
                     </h4>
                     <p className="text-sm text-gray-600">
@@ -395,19 +385,19 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                   {extractedKeyValues.length > 0 && (
                     <div>
                       <div className="flex items-center justify-between mb-3">
-                        <h4 className="font-medium">选择要提取的键值对:</h4>
+                        <h4 className="font-medium text-gray-900">选择要提取的键值对:</h4>
                         <div className="flex gap-2">
-                          <Button variant="outline" size="sm" onClick={handleSelectAllKeys}>
+                          <Button variant="outline" size="sm" onClick={handleSelectAllKeys} className="border-gray-300 text-gray-700">
                             全选
                           </Button>
-                          <Button variant="outline" size="sm" onClick={handleDeselectAllKeys}>
+                          <Button variant="outline" size="sm" onClick={handleDeselectAllKeys} className="border-gray-300 text-gray-700">
                             全不选
                           </Button>
                         </div>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
                         {extractedKeyValues.map((kv, index) => (
-                          <div key={index} className="flex items-start space-x-2 p-3 border rounded-lg">
+                          <div key={index} className="flex items-start space-x-2 p-3 border border-gray-200 rounded-lg">
                             <Checkbox
                               id={`key-${index}`}
                               checked={selectedKeys.includes(kv.key)}
@@ -415,7 +405,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                             />
                             <div className="flex-1 min-w-0">
                               <label htmlFor={`key-${index}`} className="cursor-pointer">
-                                <div className="font-medium text-sm">{kv.key}</div>
+                                <div className="font-medium text-sm text-gray-900">{kv.key}</div>
                                 <div className="text-xs text-gray-600 truncate">{kv.value}</div>
                               </label>
                             </div>
@@ -426,12 +416,12 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                       {selectedKeys.length > 0 && (
                         <div className="space-y-4">
                           {/* 提取模式选择 */}
-                          <div className="p-4 bg-gray-50 rounded-lg space-y-4">
+                          <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg space-y-4">
                             <div className="flex items-center justify-between">
-                              <h5 className="font-medium text-sm">提取模式设置</h5>
+                              <h5 className="font-medium text-sm text-gray-900">提取模式设置</h5>
                               <div className="flex items-center space-x-2">
                                 <Columns className="h-4 w-4 text-gray-600" />
-                                <Label htmlFor="separate-columns" className="text-sm cursor-pointer">
+                                <Label htmlFor="separate-columns" className="text-sm cursor-pointer text-gray-700">
                                   分列提取模式
                                 </Label>
                                 <Switch
@@ -442,7 +432,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                               </div>
                             </div>
                             
-                            <div className="p-3 bg-white border rounded-lg">
+                            <div className="p-3 bg-white border border-gray-200 rounded-lg">
                               <div className="text-sm text-gray-700 space-y-2">
                                 <div className="flex items-center gap-2">
                                   <span className="font-medium">
@@ -461,7 +451,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                             {/* 列名设置 */}
                             {enableSeparateColumns ? (
                               <div className="space-y-2">
-                                <Label htmlFor="column-prefix" className="text-sm">
+                                <Label htmlFor="column-prefix" className="text-sm text-gray-700">
                                   列名前缀（可选）
                                 </Label>
                                 <Input
@@ -469,7 +459,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                                   value={columnPrefix}
                                   onChange={(e) => setColumnPrefix(e.target.value)}
                                   placeholder="输入列名前缀，留空则直接使用键名"
-                                  className="flex-1"
+                                  className="flex-1 border-gray-300"
                                 />
                                 <p className="text-xs text-gray-500">
                                   {columnPrefix.trim() 
@@ -480,7 +470,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                               </div>
                             ) : (
                               <div className="space-y-2">
-                                <Label htmlFor="new-column-name" className="text-sm">
+                                <Label htmlFor="new-column-name" className="text-sm text-gray-700">
                                   新列名称
                                 </Label>
                                 <Input
@@ -488,7 +478,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                                   value={newColumnName}
                                   onChange={(e) => setNewColumnName(e.target.value)}
                                   placeholder="输入新列的名称"
-                                  className="flex-1"
+                                  className="flex-1 border-gray-300"
                                 />
                               </div>
                             )}
@@ -500,7 +490,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                                 checked={keepBraces}
                                 onCheckedChange={setKeepBraces}
                               />
-                              <label htmlFor="keep-braces" className="text-sm cursor-pointer">
+                              <label htmlFor="keep-braces" className="text-sm cursor-pointer text-gray-700">
                                 保留原始花括号格式 {'{键:值}'}
                               </label>
                             </div>
@@ -508,7 +498,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                             {/* 分隔符设置 - 仅在合并模式下显示 */}
                             {!enableSeparateColumns && (
                               <div className="space-y-2">
-                                <Label htmlFor="separator" className="text-sm">
+                                <Label htmlFor="separator" className="text-sm text-gray-700">
                                   多个键值对的分隔符
                                 </Label>
                                 <div className="flex gap-2">
@@ -517,13 +507,13 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                                     value={customSeparator}
                                     onChange={(e) => handleSeparatorChange(e.target.value)}
                                     placeholder="输入分隔符"
-                                    className="flex-1"
+                                    className="flex-1 border-gray-300"
                                   />
                                   <Button
                                     variant="outline"
                                     size="sm"
                                     onClick={() => setCustomSeparator('\n')}
-                                    className="whitespace-nowrap"
+                                    className="whitespace-nowrap border-gray-300 text-gray-700"
                                   >
                                     换行
                                   </Button>
@@ -537,8 +527,8 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                             {/* 预览效果 */}
                             {selectedKeys.length > 0 && (
                               <div className="space-y-2">
-                                <Label className="text-sm">预览效果:</Label>
-                                <div className="p-2 bg-white border rounded text-sm font-mono whitespace-pre-wrap">
+                                <Label className="text-sm text-gray-700">预览效果:</Label>
+                                <div className="p-2 bg-white border border-gray-200 rounded text-sm font-mono whitespace-pre-wrap">
                                   {previewKeyValueExtraction() || '暂无预览'}
                                 </div>
                               </div>
@@ -548,7 +538,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                           <Button 
                             onClick={applyKeyValueExtraction}
                             disabled={!enableSeparateColumns && !newColumnName.trim()}
-                            className="w-full"
+                            className="w-full bg-gray-900 hover:bg-gray-800 text-white"
                           >
                             <Plus className="h-4 w-4 mr-2" />
                             {enableSeparateColumns 
@@ -562,7 +552,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                   )}
 
                   {extractedKeyValues.length === 0 && (
-                    <div className="p-4 bg-yellow-50 rounded-lg">
+                    <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
                       <p className="text-sm text-yellow-800">
                         未在此单元格中找到 {'{键:值}'} 格式的数据
                       </p>
@@ -574,18 +564,18 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
           </TabsContent>
 
           {/* 行关键字解析 */}
-          <TabsContent value="keyword" className="space-y-6">
+          <TabsContent value="keyword" className="space-y-6 mt-6">
             <div>
-              <h3 className="text-lg font-medium mb-3">行关键字解析</h3>
+              <h3 className="text-lg font-semibold text-gray-900 mb-3">行关键字解析</h3>
               <p className="text-sm text-gray-600 mb-4">
                 选择要解析的列，输入关键词（用逗号分隔，支持精确空格匹配），系统将提取包含这些关键词的行
               </p>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                 <div>
-                  <Label htmlFor="column-select">选择列</Label>
+                  <Label htmlFor="column-select" className="text-gray-700">选择列</Label>
                   <Select value={selectedColumn} onValueChange={setSelectedColumn}>
-                    <SelectTrigger>
+                    <SelectTrigger className="border-gray-300">
                       <SelectValue placeholder="选择要解析的列" />
                     </SelectTrigger>
                     <SelectContent>
@@ -599,12 +589,13 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                 </div>
 
                 <div>
-                  <Label htmlFor="keywords">关键词</Label>
+                  <Label htmlFor="keywords" className="text-gray-700">关键词</Label>
                   <Input
                     id="keywords"
                     value={keywordInput}
                     onChange={(e) => setKeywordInput(e.target.value)}
                     placeholder="输入关键词，用逗号分隔，支持精确空格匹配"
+                    className="border-gray-300"
                   />
                   <p className="text-xs text-gray-500 mt-1">
                     例如：商家 ,订单号,状态（支持精确匹配包含空格的关键词，不会自动去除空格）
@@ -616,17 +607,17 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
               {selectedColumn && keywordInput && (
                 <div className="space-y-4">
                   <div>
-                    <h4 className="font-medium mb-3">预览结果 (前3行):</h4>
+                    <h4 className="font-medium mb-3 text-gray-900">预览结果 (前3行):</h4>
                     <div className="space-y-3">
                       {previewKeywordExtraction().map((preview, index) => (
-                        <div key={index} className="border rounded-lg p-3">
+                        <div key={index} className="border border-gray-200 rounded-lg p-3">
                           <div className="text-sm text-gray-600 mb-2">
                             第 {preview.rowIndex + 1} 行
                           </div>
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                             <div>
                               <div className="text-xs font-medium text-gray-500 mb-1">原始内容:</div>
-                              <div className="text-sm bg-gray-50 p-2 rounded max-h-20 overflow-y-auto">
+                              <div className="text-sm bg-gray-50 border border-gray-200 p-2 rounded max-h-20 overflow-y-auto">
                                 <div className="whitespace-pre-wrap">
                                   {preview.original ? String(preview.original).substring(0, 200) + 
                                     (String(preview.original).length > 200 ? '...' : '') : '空'}
@@ -635,7 +626,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                             </div>
                             <div>
                               <div className="text-xs font-medium text-gray-500 mb-1">提取结果:</div>
-                              <div className="text-sm bg-green-50 p-2 rounded max-h-20 overflow-y-auto">
+                              <div className="text-sm bg-green-50 border border-green-200 p-2 rounded max-h-20 overflow-y-auto">
                                 <div className="whitespace-pre-wrap">
                                   {preview.extracted || '无匹配内容'}
                                 </div>
@@ -648,20 +639,20 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                   </div>
 
                   <div>
-                    <Label htmlFor="keyword-column-name">新列名称</Label>
+                    <Label htmlFor="keyword-column-name" className="text-gray-700">新列名称</Label>
                     <Input
                       id="keyword-column-name"
                       value={newColumnName}
                       onChange={(e) => setNewColumnName(e.target.value)}
                       placeholder="输入新列的名称"
-                      className="mt-1"
+                      className="mt-1 border-gray-300"
                     />
                   </div>
 
                   <Button 
                     onClick={applyKeywordExtraction}
                     disabled={!newColumnName.trim()}
-                    className="w-full"
+                    className="w-full bg-gray-900 hover:bg-gray-800 text-white"
                   >
                     <Plus className="h-4 w-4 mr-2" />
                     应用行关键字解析规则到整列

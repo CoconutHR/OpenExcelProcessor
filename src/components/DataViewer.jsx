@@ -1,17 +1,17 @@
-import React, { useMemo, useState, useEffect } from 'react';
-import { Card, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Button } from '@/components/ui/button';
-import { Eye, Settings2, Filter, Edit, Download } from 'lucide-react';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import CellPreviewDialog from '@/components/CellPreviewDialog';
-import ColumnBatchEditDialog from '@/components/ColumnBatchEditDialog';
-import DataFilter from '@/components/DataFilter';
-import RangeSelector from '@/components/RangeSelector';
-import DataExporter from '@/components/DataExporter';
 
+import { ScrollArea } from '@/components/ui/scroll-area';
+import RangeSelector from '@/components/RangeSelector';
+import { CardContent, Card } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import ColumnBatchEditDialog from '@/components/ColumnBatchEditDialog';
+import { CollapsibleContent, Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible';
+import React, { useEffect, useMemo, useState } from 'react';
+import CellPreviewDialog from '@/components/CellPreviewDialog';
+import DataFilter from '@/components/DataFilter';
+import { Badge } from '@/components/ui/badge';
+import { Eye, Filter, Settings2, Edit, Download } from 'lucide-react';
+import DataExporter from '@/components/DataExporter';
+import { Button } from '@/components/ui/button';
 const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
   const [selectedCell, setSelectedCell] = useState(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -282,33 +282,33 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
     return `w-full flex items-center justify-center gap-2 transition-all duration-200 ${
       isOpen 
         ? 'bg-gray-900 text-white hover:bg-gray-800 border-gray-900' 
-        : 'hover:bg-gray-50 hover:border-gray-300'
+        : 'hover:bg-gray-50 hover:border-gray-400 border-gray-300 text-gray-700'
     }`;
   };
 
   if (!data || data.length === 0) {
     return (
-      <div className="text-center py-8 text-gray-500">
+      <div className="text-center py-12 text-gray-500">
         <p>暂无数据</p>
       </div>
     );
   }
 
   return (
-    <div className="w-full space-y-4">
+    <div className="w-full space-y-4 p-6">
       {/* 数据统计信息 */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap gap-2">
-          <Badge variant="secondary">
+      <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-gray-100">
+        <div className="flex flex-wrap gap-3">
+          <Badge variant="secondary" className="bg-gray-100 text-gray-700 border-gray-200">
             总行数: {data.length}
           </Badge>
-          <Badge variant="secondary">
+          <Badge variant="secondary" className="bg-gray-100 text-gray-700 border-gray-200">
             显示行数: {displayData.length}
           </Badge>
-          <Badge variant="secondary">
+          <Badge variant="secondary" className="bg-gray-100 text-gray-700 border-gray-200">
             可见列数: {visibleColumnsList.length}/{allColumns.length}
           </Badge>
-          <Badge variant="outline" className="flex items-center gap-1">
+          <Badge variant="outline" className="flex items-center gap-1 border-gray-300 text-gray-600">
             <Eye className="h-3 w-3" />
             单击单元格查看详情，点击表头批量编辑列
           </Badge>
@@ -316,7 +316,7 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
       </div>
 
       {/* 控制按钮区域 - 使用固定宽度确保位置稳定 */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
         {/* 行显示设置按钮 */}
         <div className="w-full">
           <Collapsible open={isRangeSettingsOpen} onOpenChange={setIsRangeSettingsOpen}>
@@ -363,7 +363,7 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
                 {filters.length > 0 && (
                   <Badge 
                     variant={isFilterOpen ? "secondary" : "default"} 
-                    className={`ml-1 ${isFilterOpen ? 'bg-white text-gray-900' : ''}`}
+                    className={`ml-1 ${isFilterOpen ? 'bg-white text-gray-900' : 'bg-gray-100 text-gray-700'}`}
                   >
                     {filters.length}
                   </Badge>
@@ -390,11 +390,11 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
       </div>
 
       {/* 折叠内容区域 */}
-      <div className="space-y-2">
+      <div className="space-y-3">
         {/* 行显示设置内容 */}
         <Collapsible open={isRangeSettingsOpen} onOpenChange={setIsRangeSettingsOpen}>
           <CollapsibleContent>
-            <Card>
+            <Card className="border-gray-200">
               <CardContent className="p-4">
                 <RangeSelector
                   data={data}
@@ -409,15 +409,15 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
         {/* 列显示设置内容 */}
         <Collapsible open={isColumnSettingsOpen} onOpenChange={setIsColumnSettingsOpen}>
           <CollapsibleContent>
-            <Card>
+            <Card className="border-gray-200">
               <CardContent className="p-4">
                 <div className="flex items-center justify-between mb-4">
-                  <h4 className="font-medium">选择要显示的列</h4>
+                  <h4 className="font-medium text-gray-900">选择要显示的列</h4>
                   <div className="flex gap-2">
-                    <Button variant="outline" size="sm" onClick={handleSelectAll}>
+                    <Button variant="outline" size="sm" onClick={handleSelectAll} className="border-gray-300 text-gray-700">
                       全选
                     </Button>
-                    <Button variant="outline" size="sm" onClick={handleDeselectAll}>
+                    <Button variant="outline" size="sm" onClick={handleDeselectAll} className="border-gray-300 text-gray-700">
                       全不选
                     </Button>
                   </div>
@@ -432,7 +432,7 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
                       />
                       <label
                         htmlFor={`column-${index}`}
-                        className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                        className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer text-gray-700"
                       >
                         {column}
                       </label>
@@ -447,7 +447,7 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
         {/* 数据筛选内容 */}
         <Collapsible open={isFilterOpen} onOpenChange={setIsFilterOpen}>
           <CollapsibleContent>
-            <Card>
+            <Card className="border-gray-200">
               <CardContent className="p-4">
                 <DataFilter
                   columns={allColumns}
@@ -474,20 +474,20 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
       </div>
 
       {/* 数据表格 - 支持水平滚动，固定行高 */}
-      <Card>
+      <Card className="border-gray-200">
         <CardContent className="p-0">
           <div className="overflow-x-auto">
             <div className="min-w-full">
               <table className="w-full border-collapse">
                 <thead>
-                  <tr className="bg-gray-50 border-b">
-                    <th className="px-4 py-2 text-left text-sm font-medium text-gray-900 border-r sticky left-0 bg-gray-50 z-10 min-w-[80px] h-12">
+                  <tr className="bg-gray-50 border-b border-gray-200">
+                    <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900 border-r border-gray-200 sticky left-0 bg-gray-50 z-10 min-w-[80px] h-12">
                       行号
                     </th>
                     {visibleColumnsList.map((column, index) => (
                       <th
                         key={column}
-                        className="px-4 py-2 text-left text-sm font-medium text-gray-900 border-r min-w-[150px] max-w-[200px] cursor-pointer hover:bg-gray-100 transition-colors group h-12"
+                        className="px-4 py-3 text-left text-sm font-semibold text-gray-900 border-r border-gray-200 min-w-[150px] max-w-[200px] cursor-pointer hover:bg-gray-100 transition-colors group h-12"
                         onClick={() => handleColumnHeaderClick(column)}
                         title="点击进行列批量编辑"
                       >
@@ -508,17 +508,17 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
                   {displayData.map((row, rowIndex) => (
                     <tr
                       key={row.__rowIndex}
-                      className={`border-b hover:bg-gray-50 h-10 ${
+                      className={`border-b border-gray-100 hover:bg-gray-50 h-10 ${
                         rowIndex % 2 === 0 ? 'bg-white' : 'bg-gray-25'
                       }`}
                     >
-                      <td className="px-4 py-2 text-sm font-medium text-gray-600 border-r sticky left-0 bg-inherit z-10 h-10">
+                      <td className="px-4 py-2 text-sm font-medium text-gray-600 border-r border-gray-200 sticky left-0 bg-inherit z-10 h-10">
                         {row.__rowIndex + 1}
                       </td>
                       {visibleColumnsList.map((column, colIndex) => (
                         <td
                           key={`${row.__rowIndex}-${column}`}
-                          className="px-4 py-2 text-sm text-gray-900 border-r min-w-[150px] max-w-[200px] cursor-pointer hover:bg-gray-50 transition-colors h-10"
+                          className="px-4 py-2 text-sm text-gray-900 border-r border-gray-200 min-w-[150px] max-w-[200px] cursor-pointer hover:bg-gray-50 transition-colors h-10"
                           onClick={() => handleCellClick(row[column], row.__rowIndex, column, colIndex)}
                         >
                           <div className="truncate leading-6 h-6 overflow-hidden">
