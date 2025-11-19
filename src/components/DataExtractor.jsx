@@ -1,4 +1,3 @@
-
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import { CardContent, CardHeader, Card, CardTitle } from '@/components/ui/card';
@@ -12,6 +11,7 @@ import { Switch } from '@/components/ui/switch';
 import { SelectItem, Select, SelectContent, SelectValue, SelectTrigger } from '@/components/ui/select';
 import { Copy, Search, X, Check, Columns, FileText, Plus, Download, ArrowRight, Key, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+
 const DataExtractor = ({ data, onDataChange, selectedRange }) => {
   const [extractionType, setExtractionType] = useState('keyvalue');
   const [selectedCell, setSelectedCell] = useState(null);
@@ -28,6 +28,9 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
   // 新增状态：分列提取模式
   const [enableSeparateColumns, setEnableSeparateColumns] = useState(false);
   const [columnPrefix, setColumnPrefix] = useState('');
+  
+  // 新增状态：单元格中不写入键
+  const [excludeKeys, setExcludeKeys] = useState(false);
 
   // 获取可用的列
   const availableColumns = useMemo(() => {
@@ -120,7 +123,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     setCustomSeparator(processedValue);
   };
 
-  // 应用键值对提取到整列 - 支持分列模式
+  // 应用键值对提取到整列 - 支持分列模式和不写入键功能
   const applyKeyValueExtraction = () => {
     if (!selectedCell || selectedKeys.length === 0) {
       alert('请选择要提取的键');
@@ -152,10 +155,15 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
           const found = keyValues.find(kv => kv.key === selectedKey);
           
           if (found) {
-            // 根据用户选择决定是否保留花括号
-            if (keepBraces) {
+            // 根据用户选择决定写入的内容格式
+            if (excludeKeys) {
+              // 只写入值
+              row[newColName] = found.value;
+            } else if (keepBraces) {
+              // 保留花括号格式
               row[newColName] = `{${found.key}:${found.value}}`;
             } else {
+              // 键:值格式
               row[newColName] = `${found.key}:${found.value}`;
             }
           } else {
@@ -174,10 +182,15 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
           const found = keyValues.find(kv => kv.key === selectedKey);
           if (!found) return '';
           
-          // 根据用户选择决定是否保留花括号
-          if (keepBraces) {
+          // 根据用户选择决定写入的内容格式
+          if (excludeKeys) {
+            // 只写入值
+            return found.value;
+          } else if (keepBraces) {
+            // 保留花括号格式
             return `{${found.key}:${found.value}}`;
           } else {
+            // 键:值格式
             return `${found.key}:${found.value}`;
           }
         }).filter(v => v).join(customSeparator);
@@ -235,7 +248,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     });
   };
 
-  // 预览键值对提取结果 - 支持分列模式
+  // 预览键值对提取结果 - 支持分列模式和不写入键功能
   const previewKeyValueExtraction = () => {
     if (!selectedCell || selectedKeys.length === 0) return '';
     
@@ -251,7 +264,17 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
         const colName = columnPrefix.trim() ? `${columnPrefix.trim()}${selectedKey}` : selectedKey;
         if (!found) return `${colName}: [空]`;
         
-        const value = keepBraces ? `{${found.key}:${found.value}}` : `${found.key}:${found.value}`;
+        let value;
+        if (excludeKeys) {
+          // 只写入值
+          value = found.value;
+        } else if (keepBraces) {
+          // 保留花括号格式
+          value = `{${found.key}:${found.value}}`;
+        } else {
+          // 键:值格式
+          value = `${found.key}:${found.value}`;
+        }
         return `${colName}: ${value}`;
       });
       return previewColumns.join('\n');
@@ -261,9 +284,14 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
         const found = keyValues.find(kv => kv.key === selectedKey);
         if (!found) return '';
         
-        if (keepBraces) {
+        if (excludeKeys) {
+          // 只写入值
+          return found.value;
+        } else if (keepBraces) {
+          // 保留花括号格式
           return `{${found.key}:${found.value}}`;
         } else {
+          // 键:值格式
           return `${found.key}:${found.value}`;
         }
       }).filter(v => v).join(customSeparator);
@@ -484,15 +512,36 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                             )}
                             
                             {/* 格式选项 */}
-                            <div className="flex items-center space-x-2">
-                              <Checkbox
-                                id="keep-braces"
-                                checked={keepBraces}
-                                onCheckedChange={setKeepBraces}
-                              />
-                              <label htmlFor="keep-braces" className="text-sm cursor-pointer text-gray-700">
-                                保留原始花括号格式 {'{键:值}'}
-                              </label>
+                            <div className="space-y-3">
+                              <div className="flex items-center space-x-2">
+                                <Checkbox
+                                  id="keep-braces"
+                                  checked={keepBraces}
+                                  onCheckedChange={setKeepBraces}
+                                />
+                                <label htmlFor="keep-braces" className="text-sm cursor-pointer text-gray-700">
+                                  保留原始花括号格式 {'{键:值}'}
+                                </label>
+                              </div>
+                              
+                              <div className="flex items-center space-x-2">
+                                <Checkbox
+                                  id="exclude-keys"
+                                  checked={excludeKeys}
+                                  onCheckedChange={setExcludeKeys}
+                                />
+                                <label htmlFor="exclude-keys" className="text-sm cursor-pointer text-gray-700">
+                                  单元格中不写入键
+                                </label>
+                              </div>
+                              
+                              <div className="text-xs text-gray-500 bg-white p-2 rounded border">
+                                <p><strong>格式说明：</strong></p>
+                                <p>• 默认格式：键:值</p>
+                                <p>• 保留花括号：{'{键:值}'}</p>
+                                <p>• 不写入键：值（仅写入值部分）</p>
+                                <p>注意：不写入键选项优先级最高，勾选后将忽略花括号选项</p>
+                              </div>
                             </div>
                             
                             {/* 分隔符设置 - 仅在合并模式下显示 */}
