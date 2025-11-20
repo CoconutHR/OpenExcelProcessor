@@ -308,53 +308,52 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
               </Badge>
             </div>
 
+            {/* 修复滚动容器 - 使用固定高度和正确的滚动结构 */}
             <div className="flex-1 border rounded-lg overflow-hidden">
-              <ScrollArea className="h-full">
-                <div className="p-4">
-                  {previewData.length > 0 ? (
-                    <div className="space-y-3">
-                      {previewData.map((item, index) => (
-                        <div key={index} className="border rounded-lg p-3">
-                          <div className="flex items-center gap-2 mb-2">
-                            <Badge variant="outline" className="text-xs">
-                              第 {item.rowIndex + 1} 行
-                            </Badge>
+              {previewData.length > 0 ? (
+                <ScrollArea className="h-full w-full">
+                  <div className="p-4 space-y-3">
+                    {previewData.map((item, index) => (
+                      <div key={index} className="border rounded-lg p-3">
+                        <div className="flex items-center gap-2 mb-2">
+                          <Badge variant="outline" className="text-xs">
+                            第 {item.rowIndex + 1} 行
+                          </Badge>
+                        </div>
+                        
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          <div>
+                            <div className="text-xs font-medium text-gray-500 mb-1">原始内容:</div>
+                            <div className="text-sm bg-gray-50 p-2 rounded min-h-[2rem] flex items-center">
+                              <span className="break-words whitespace-pre-wrap">
+                                {item.originalContent !== null && 
+                                 item.originalContent !== undefined && 
+                                 item.originalContent !== '' ? 
+                                  String(item.originalContent) : 
+                                  <span className="text-gray-400 italic">空</span>
+                                }
+                              </span>
+                            </div>
                           </div>
                           
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                            <div>
-                              <div className="text-xs font-medium text-gray-500 mb-1">原始内容:</div>
-                              <div className="text-sm bg-gray-50 p-2 rounded min-h-[2rem] flex items-center">
-                                <span className="break-words whitespace-pre-wrap">
-                                  {item.originalContent !== null && 
-                                   item.originalContent !== undefined && 
-                                   item.originalContent !== '' ? 
-                                    String(item.originalContent) : 
-                                    <span className="text-gray-400 italic">空</span>
-                                  }
-                                </span>
-                              </div>
-                            </div>
-                            
-                            <div>
-                              <div className="text-xs font-medium text-gray-500 mb-1">编辑后:</div>
-                              <div className="text-sm bg-green-50 p-2 rounded min-h-[2rem] flex items-center border border-green-200">
-                                <span className="break-words whitespace-pre-wrap">
-                                  {item.newContent}
-                                </span>
-                              </div>
+                          <div>
+                            <div className="text-xs font-medium text-gray-500 mb-1">编辑后:</div>
+                            <div className="text-sm bg-green-50 p-2 rounded min-h-[2rem] flex items-center border border-green-200">
+                              <span className="break-words whitespace-pre-wrap">
+                                {item.newContent}
+                              </span>
                             </div>
                           </div>
                         </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="text-center py-8 text-gray-500">
-                      <p>暂无预览数据</p>
-                    </div>
-                  )}
+                      </div>
+                    ))}
+                  </div>
+                </ScrollArea>
+              ) : (
+                <div className="flex items-center justify-center h-full text-gray-500">
+                  <p>暂无预览数据</p>
                 </div>
-              </ScrollArea>
+              )}
             </div>
           </div>
 
