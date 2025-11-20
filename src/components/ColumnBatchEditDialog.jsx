@@ -299,7 +299,7 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
             </Tabs>
           </div>
 
-          {/* 预览区域 - 完全重新设计滚动结构 */}
+          {/* 预览区域 */}
           <div className="flex-1 min-h-0">
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-lg font-medium">预览效果（前5行）</h3>
@@ -355,9 +355,8 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
             </div>
           </div>
 
-          {/* 操作按钮和提示信息 - 固定在底部 */}
-          <div className="flex-shrink-0 space-y-4">
-            {/* 操作按钮 */}
+          {/* 操作按钮 - 固定在底部 */}
+          <div className="flex-shrink-0">
             <div className="flex justify-end gap-3">
               <Button variant="outline" onClick={handleClose}>
                 取消
@@ -370,16 +369,6 @@ const ColumnBatchEditDialog = ({ isOpen, onClose, columnData, onApply }) => {
                 <Check className="h-4 w-4" />
                 应用到整列 ({totalRows} 行) - {getOperationDescription()}
               </Button>
-            </div>
-
-            {/* 提示信息 */}
-            <div className="text-xs text-gray-500 bg-gray-50 p-3 rounded-lg">
-              <p>• 此操作将修改该列的所有 {totalRows} 行数据</p>
-              <p>• 前后缀功能：如果前缀和后缀都为空，则不会进行任何修改</p>
-              <p>• 批量替换功能：查找和替换都支持将空格替换为空字符串，或任意字符串的精确替换</p>
-              <p>• 换行符支持：替换文本中输入 \n 将自动转换为真正的换行符</p>
-              <p>• 文本模式：勾选后可以查找纯文本 "\n" 字符串（如Excel中的文本内容），将其替换为真正的换行符</p>
-              <p>• 修改后可以通过单元格编辑功能进行进一步调整</p>
             </div>
           </div>
         </div>
