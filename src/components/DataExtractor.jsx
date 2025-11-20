@@ -45,21 +45,68 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     return data.slice(startRow, endRow + 1);
   }, [data, selectedRange]);
 
-  // 解析键值对
+  // 修复的键值对解析函数 - 正确处理嵌套花括号
   const parseKeyValuePairs = (content) => {
     if (!content) return [];
     
     const text = String(content);
     const keyValuePairs = [];
     
-    // 匹配 {key:value} 格式
-    const regex = /\{([^:}]+):([^}]*)\}/g;
-    let match;
+    // 改进的正则表达式，使用非贪婪匹配和更精确的模式
+    // 匹配 {key:value} 格式，其中 value 可能包含嵌套的花括号
+    let startIndex = 0;
     
-    while ((match = regex.exec(text)) !== null) {
-      const key = match[1].trim();
-      const value = match[2].trim();
-      keyValuePairs.push({ key, value, original: match[0] });
+    while (startIndex < text.length) {
+      // 查找下一个开始的花括号
+      const openBraceIndex = text.indexOf('{', startIndex);
+      if (openBraceIndex === -1) break;
+      
+      // 查找冒号位置
+      const colonIndex = text.indexOf(':', openBraceIndex + 1);
+      if (colonIndex === -1) {
+        startIndex = openBraceIndex + 1;
+        continue;
+      }
+      
+      // 提取键名
+      const key = text.substring(openBraceIndex + 1, colonIndex).trim();
+      if (!key) {
+        startIndex = openBraceIndex + 1;
+        continue;
+      }
+      
+      // 从冒号后开始查找匹配的闭合花括号
+      let braceCount = 1;
+      let valueStartIndex = colonIndex + 1;
+      let currentIndex = valueStartIndex;
+      let closeBraceIndex = -1;
+      
+      // 逐字符扫描，正确计算花括号嵌套层级
+      while (currentIndex < text.length && braceCount > 0) {
+        const char = text[currentIndex];
+        if (char === '{') {
+          braceCount++;
+        } else if (char === '}') {
+          braceCount--;
+          if (braceCount === 0) {
+            closeBraceIndex = currentIndex;
+            break;
+          }
+        }
+        currentIndex++;
+      }
+      
+      if (closeBraceIndex !== -1) {
+        // 提取值（保留内部的花括号）
+        const value = text.substring(valueStartIndex, closeBraceIndex).trim();
+        const original = text.substring(openBraceIndex, closeBraceIndex + 1);
+        
+        keyValuePairs.push({ key, value, original });
+        startIndex = closeBraceIndex + 1;
+      } else {
+        // 没有找到匹配的闭合花括号，跳过这个开始花括号
+        startIndex = openBraceIndex + 1;
+      }
     }
     
     return keyValuePairs;
@@ -328,7 +375,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
             <div>
               <h3 className="text-lg font-semibold text-gray-900 mb-3">键值对解析</h3>
               <p className="text-sm text-gray-600 mb-4">
-                选择包含 {'{键:值}'} 格式数据的单元格，系统将自动解析并让您选择要提取的键值对
+                选择包含 {'{键:值}'} 格式数据的单元格，系统将自动解析并让您选择要提取的键值对。支持嵌套花括号的正确解析。
               </p>
 
               {/* 数据表格 - 用于选择单元格，优化横向滚动 */}
@@ -434,7 +481,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                             <div className="flex-1 min-w-0">
                               <label htmlFor={`key-${index}`} className="cursor-pointer">
                                 <div className="font-medium text-sm text-gray-900">{kv.key}</div>
-                                <div className="text-xs text-gray-600 truncate">{kv.value}</div>
+                                <div className="text-xs text-gray-600 break-words">{kv.value}</div>
                               </label>
                             </div>
                           </div>
