@@ -1,17 +1,17 @@
+
 import { ScrollArea } from '@/components/ui/scroll-area';
 import RangeSelector from '@/components/RangeSelector';
 import { CardContent, Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import ColumnBatchEditDialog from '@/components/ColumnBatchEditDialog';
 import { CollapsibleContent, Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible';
-import React, { useEffect, useMemo, useState, useCallback } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import CellPreviewDialog from '@/components/CellPreviewDialog';
 import DataFilter from '@/components/DataFilter';
 import { Badge } from '@/components/ui/badge';
 import { Eye, Filter, Settings2, Edit, Download } from 'lucide-react';
 import DataExporter from '@/components/DataExporter';
 import { Button } from '@/components/ui/button';
-
 const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
   const [selectedCell, setSelectedCell] = useState(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -455,6 +455,7 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
               visibleColumns={visibleColumnsList}
               displayData={displayData}
               fileName={fileName}
+              filters={filters}
             />
           </CollapsibleContent>
         </Collapsible>

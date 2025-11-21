@@ -4,13 +4,46 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Download, AlertCircle, CheckCircle, Clock } from 'lucide-react';
+import { Download, AlertCircle, CheckCircle, Clock, Filter } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
-const DataExporter = ({ data, visibleColumns, displayData, fileName }) => {
+const DataExporter = ({ data, visibleColumns, displayData, fileName, filters = [] }) => {
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
   const [exportStatus, setExportStatus] = useState('idle'); // idle, processing, success, error
+
+  // 应用筛选条件的函数
+  const applyFilters = (row) => {
+    if (filters.length === 0) return true;
+
+    return filters.every(filter => {
+      const cellValue = String(row[filter.column] || '');
+      
+      switch (filter.type) {
+        case 'not_empty':
+          return cellValue.trim() !== '';
+        case 'empty':
+          return cellValue.trim() === '';
+        case 'contains':
+          return cellValue.toLowerCase().includes(filter.value.toLowerCase());
+        case 'not_contains':
+          return !cellValue.toLowerCase().includes(filter.value.toLowerCase());
+        case 'equals':
+          return cellValue.toLowerCase() === filter.value.toLowerCase();
+        case 'not_equals':
+          return cellValue.toLowerCase() !== filter.value.toLowerCase();
+        case 'regex':
+          try {
+            const regex = new RegExp(filter.value, 'i');
+            return regex.test(cellValue);
+          } catch (e) {
+            return false;
+          }
+        default:
+          return true;
+      }
+    });
+  };
 
   // 分批处理数据的函数
   const processDataInBatches = async (data, batchSize = 1000) => {
@@ -45,7 +78,7 @@ const DataExporter = ({ data, visibleColumns, displayData, fileName }) => {
     return processedData;
   };
 
-  // 导出全部数据的函数
+  // 导出全部数据的函数（应用筛选条件）
   const exportAllData = async () => {
     if (!data || data.length === 0) return;
 
@@ -54,8 +87,14 @@ const DataExporter = ({ data, visibleColumns, displayData, fileName }) => {
     setExportProgress(0);
 
     try {
+      // 如果有筛选条件，先应用筛选
+      let dataToExport = data;
+      if (filters.length > 0) {
+        dataToExport = data.filter(row => applyFilters(row));
+      }
+
       // 分批处理数据
-      const exportData = await processDataInBatches(data);
+      const exportData = await processDataInBatches(dataToExport);
 
       // 创建工作簿
       setExportProgress(90);
@@ -65,9 +104,10 @@ const DataExporter = ({ data, visibleColumns, displayData, fileName }) => {
 
       // 下载文件
       setExportProgress(100);
+      const filterSuffix = filters.length > 0 ? '_已筛选' : '';
       const exportFileName = fileName ? 
-        `${fileName.replace(/\.[^/.]+$/, "")}_全部数据_${new Date().toLocaleDateString()}.xlsx` :
-        `全部数据_${new Date().toLocaleDateString()}.xlsx`;
+        `${fileName.replace(/\.[^/.]+$/, "")}_全部数据${filterSuffix}_${new Date().toLocaleDateString()}.xlsx` :
+        `全部数据${filterSuffix}_${new Date().toLocaleDateString()}.xlsx`;
       
       XLSX.writeFile(wb, exportFileName);
 
@@ -150,6 +190,11 @@ const DataExporter = ({ data, visibleColumns, displayData, fileName }) => {
     }
   };
 
+  // 计算筛选后的数据量
+  const filteredDataCount = filters.length > 0 
+    ? data.filter(row => applyFilters(row)).length 
+    : data.length;
+
   return (
     <Card>
       <CardHeader>
@@ -185,6 +230,16 @@ const DataExporter = ({ data, visibleColumns, displayData, fileName }) => {
           </div>
         </div>
 
+        {/* 筛选状态提示 */}
+        {filters.length > 0 && (
+          <Alert className="border-blue-200 bg-blue-50">
+            <Filter className="h-4 w-4 text-blue-600" />
+            <AlertDescription className="text-blue-800">
+              当前已应用 {filters.length} 个筛选条件，"导出全部数据"将导出筛选后的 {filteredDataCount} 行数据
+            </AlertDescription>
+          </Alert>
+        )}
+
         {/* 导出选项 */}
         <div className="space-y-3">
           <div className="flex flex-col sm:flex-row gap-3">
@@ -206,7 +261,11 @@ const DataExporter = ({ data, visibleColumns, displayData, fileName }) => {
               className="flex items-center gap-2 flex-1"
             >
               {getStatusIcon()}
-              {isExporting ? '正在导出...' : `导出全部数据 (${data?.length || 0} 行)`}
+              {isExporting ? '正在导出...' : 
+                filters.length > 0 
+                  ? `导出筛选后数据 (${filteredDataCount} 行)` 
+                  : `导出全部数据 (${data?.length || 0} 行)`
+              }
             </Button>
           </div>
 
@@ -247,9 +306,12 @@ const DataExporter = ({ data, visibleColumns, displayData, fileName }) => {
         <div className="text-xs text-gray-500 bg-gray-50 p-3 rounded-lg space-y-1">
           <p><strong>导出说明：</strong></p>
           <p>• <strong>当前显示数据</strong>：导出当前筛选和范围设置下的数据，速度快，适合预览结果</p>
-          <p>• <strong>全部数据</strong>：导出完整的数据集，包含所有行，大数据量时会分批处理避免卡死</p>
+          <p>• <strong>导出全部数据</strong>：{filters.length > 0 ? '导出应用筛选条件后的完整数据集' : '导出完整的数据集，包含所有行'}，大数据量时会分批处理避免卡死</p>
           <p>• 导出文件仅包含当前可见的列，隐藏的列不会被导出</p>
           <p>• 大数据量（超过5000行）导出时请耐心等待，系统会显示进度条</p>
+          {filters.length > 0 && (
+            <p className="text-blue-600 font-medium">• 当前有筛选条件时，"导出全部数据"将只导出符合筛选条件的数据</p>
+          )}
         </div>
       </CardContent>
     </Card>
