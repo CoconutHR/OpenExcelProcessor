@@ -1,17 +1,17 @@
-
 import { ScrollArea } from '@/components/ui/scroll-area';
 import RangeSelector from '@/components/RangeSelector';
 import { CardContent, Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import ColumnBatchEditDialog from '@/components/ColumnBatchEditDialog';
 import { CollapsibleContent, Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import CellPreviewDialog from '@/components/CellPreviewDialog';
 import DataFilter from '@/components/DataFilter';
 import { Badge } from '@/components/ui/badge';
 import { Eye, Filter, Settings2, Edit, Download } from 'lucide-react';
 import DataExporter from '@/components/DataExporter';
 import { Button } from '@/components/ui/button';
+
 const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
   const [selectedCell, setSelectedCell] = useState(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -37,7 +37,6 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
     if (data && data.length > 0 && onRangeChange) {
       const totalColumns = Object.keys(data[0]).filter(key => key !== '__rowIndex').length;
       
-      // 如果新的列数超过了当前的结束列，自动扩展范围
       if (totalColumns > range.endCol + 1) {
         const newRange = {
           ...range,
@@ -74,8 +73,8 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
     }
   }, [data, selectedCell?.rowIndex, selectedCell?.columnName, allColumns]);
 
-  // 应用筛选条件
-  const applyFilters = (rowData) => {
+  // 应用筛选条件 - 使用 useCallback 确保函数引用稳定
+  const applyFilters = useCallback((rowData) => {
     if (filters.length === 0) return true;
 
     return filters.every(filter => {
@@ -105,7 +104,7 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
           return true;
       }
     });
-  };
+  }, [filters]);
 
   // 获取显示的数据
   const displayData = useMemo(() => {
@@ -124,7 +123,7 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
 
     // 应用筛选条件
     return rangeData.filter(applyFilters);
-  }, [data, range, allColumns, filters]);
+  }, [data, range, allColumns, applyFilters]);
 
   // 获取可见的列
   const visibleColumnsList = useMemo(() => {
@@ -148,7 +147,6 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
 
   // 处理表头点击 - 列批量编辑
   const handleColumnHeaderClick = (columnName) => {
-    // 获取该列的所有数据作为样本
     const columnSampleData = data.map((row, index) => ({
       rowIndex: index,
       content: row[columnName]
@@ -203,7 +201,6 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
     const updatedData = [...data];
     
     if (type === 'content') {
-      // 编辑单元格内容
       const actualRowIndex = displayData.find(row => row.__rowIndex === rowIndex)?.__rowIndex ?? rowIndex;
       if (updatedData[actualRowIndex]) {
         updatedData[actualRowIndex] = {
@@ -212,14 +209,11 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
         };
       }
     } else if (type === 'column') {
-      // 编辑列名 - 保持列的原始位置
       updatedData.forEach(row => {
         if (row[columnName] !== undefined) {
-          // 获取原始行的所有键，保持顺序
           const originalKeys = Object.keys(row);
           const newRow = {};
           
-          // 按原始顺序重建对象，只替换列名
           originalKeys.forEach(key => {
             if (key === columnName) {
               newRow[newValue] = row[key];
@@ -228,7 +222,6 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
             }
           });
           
-          // 替换整个行对象
           Object.keys(row).forEach(key => delete row[key]);
           Object.assign(row, newRow);
         }
@@ -238,14 +231,12 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
     onDataChange(updatedData);
   };
 
-  // 处理列批量编辑应用 - 支持前后缀和批量替换，包括 \n 转换
   const handleColumnBatchEdit = (columnName, operationType, params) => {
     if (!onDataChange) return;
 
     const updatedData = [...data];
     
     if (operationType === 'prefix') {
-      // 前后缀功能
       const { prefixText, suffixText } = params;
       if (!prefixText && !suffixText) return;
       
@@ -256,15 +247,12 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
         }
       });
     } else if (operationType === 'replace') {
-      // 批量替换功能，支持 \n 转换为真正的换行符
       const { findText, replaceText } = params;
       if (findText === '') return;
       
       updatedData.forEach(row => {
         if (row[columnName] !== undefined) {
           const originalContent = String(row[columnName] || '');
-          // 使用 split 和 join 进行精确替换，支持空格等特殊字符
-          // replaceText 已经在 ColumnBatchEditDialog 中处理过 \n 转换
           row[columnName] = originalContent.split(findText).join(replaceText);
         }
       });
@@ -273,7 +261,6 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
     onDataChange(updatedData);
   };
 
-  // 获取按钮的样式类名，根据开启状态变化颜色
   const getButtonVariant = (isOpen) => {
     return isOpen ? "default" : "outline";
   };
@@ -308,6 +295,12 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
           <Badge variant="secondary" className="bg-gray-100 text-gray-700 border-gray-200">
             可见列数: {visibleColumnsList.length}/{allColumns.length}
           </Badge>
+          {filters.length > 0 && (
+            <Badge variant="outline" className="flex items-center gap-1 border-blue-300 text-blue-700 bg-blue-50">
+              <Filter className="h-3 w-3" />
+              已应用 {filters.length} 个筛选条件
+            </Badge>
+          )}
           <Badge variant="outline" className="flex items-center gap-1 border-gray-300 text-gray-600">
             <Eye className="h-3 w-3" />
             单击单元格查看详情，点击表头批量编辑列
@@ -315,9 +308,8 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
         </div>
       </div>
 
-      {/* 控制按钮区域 - 使用固定宽度确保位置稳定 */}
+      {/* 控制按钮区域 */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-        {/* 行显示设置按钮 */}
         <div className="w-full">
           <Collapsible open={isRangeSettingsOpen} onOpenChange={setIsRangeSettingsOpen}>
             <CollapsibleTrigger asChild>
@@ -332,7 +324,6 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
           </Collapsible>
         </div>
 
-        {/* 列显示设置按钮 */}
         <div className="w-full">
           <Collapsible open={isColumnSettingsOpen} onOpenChange={setIsColumnSettingsOpen}>
             <CollapsibleTrigger asChild>
@@ -350,7 +341,6 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
           </Collapsible>
         </div>
 
-        {/* 数据筛选按钮 */}
         <div className="w-full">
           <Collapsible open={isFilterOpen} onOpenChange={setIsFilterOpen}>
             <CollapsibleTrigger asChild>
@@ -373,7 +363,6 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
           </Collapsible>
         </div>
 
-        {/* 数据导出按钮 */}
         <div className="w-full">
           <Collapsible open={isExportOpen} onOpenChange={setIsExportOpen}>
             <CollapsibleTrigger asChild>
@@ -391,7 +380,6 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
 
       {/* 折叠内容区域 */}
       <div className="space-y-3">
-        {/* 行显示设置内容 */}
         <Collapsible open={isRangeSettingsOpen} onOpenChange={setIsRangeSettingsOpen}>
           <CollapsibleContent>
             <Card className="border-gray-200">
@@ -406,7 +394,6 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
           </CollapsibleContent>
         </Collapsible>
 
-        {/* 列显示设置内容 */}
         <Collapsible open={isColumnSettingsOpen} onOpenChange={setIsColumnSettingsOpen}>
           <CollapsibleContent>
             <Card className="border-gray-200">
@@ -444,7 +431,6 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
           </CollapsibleContent>
         </Collapsible>
 
-        {/* 数据筛选内容 */}
         <Collapsible open={isFilterOpen} onOpenChange={setIsFilterOpen}>
           <CollapsibleContent>
             <Card className="border-gray-200">
@@ -460,7 +446,6 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
           </CollapsibleContent>
         </Collapsible>
 
-        {/* 数据导出内容 */}
         <Collapsible open={isExportOpen} onOpenChange={setIsExportOpen}>
           <CollapsibleContent>
             <DataExporter
@@ -473,7 +458,7 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
         </Collapsible>
       </div>
 
-      {/* 数据表格 - 支持水平滚动，固定行高 */}
+      {/* 数据表格 */}
       <Card className="border-gray-200">
         <CardContent className="p-0">
           <div className="overflow-x-auto">
@@ -544,7 +529,6 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
         </CardContent>
       </Card>
 
-      {/* 单元格预览与编辑对话框 */}
       <CellPreviewDialog
         isOpen={isDialogOpen}
         onClose={handleCloseDialog}
@@ -552,7 +536,6 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
         onSave={handleSave}
       />
 
-      {/* 列批量编辑对话框 */}
       <ColumnBatchEditDialog
         isOpen={isColumnEditOpen}
         onClose={handleCloseColumnEdit}
