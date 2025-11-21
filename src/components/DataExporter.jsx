@@ -102,14 +102,18 @@ const DataExporter = ({ data, visibleColumns, displayData, fileName, filters = [
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "全部数据");
 
-      // 下载文件
+      // 下载文件 - 添加压缩选项
       setExportProgress(100);
       const filterSuffix = filters.length > 0 ? '_已筛选' : '';
       const exportFileName = fileName ? 
         `${fileName.replace(/\.[^/.]+$/, "")}_全部数据${filterSuffix}_${new Date().toLocaleDateString()}.xlsx` :
         `全部数据${filterSuffix}_${new Date().toLocaleDateString()}.xlsx`;
       
-      XLSX.writeFile(wb, exportFileName);
+      // 添加压缩选项以减小文件大小
+      XLSX.writeFile(wb, exportFileName, { 
+        compression: true,
+        bookType: 'xlsx'
+      });
 
       setExportStatus('success');
       
@@ -152,12 +156,16 @@ const DataExporter = ({ data, visibleColumns, displayData, fileName, filters = [
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "当前显示数据");
 
-      // 下载文件
+      // 下载文件 - 添加压缩选项
       const exportFileName = fileName ? 
         `${fileName.replace(/\.[^/.]+$/, "")}_当前显示_${new Date().toLocaleDateString()}.xlsx` :
         `当前显示数据_${new Date().toLocaleDateString()}.xlsx`;
       
-      XLSX.writeFile(wb, exportFileName);
+      // 添加压缩选项以减小文件大小
+      XLSX.writeFile(wb, exportFileName, { 
+        compression: true,
+        bookType: 'xlsx'
+      });
 
     } catch (error) {
       console.error('导出失败:', error);
