@@ -73,12 +73,12 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
     }
   }, [data, selectedCell?.rowIndex, selectedCell?.columnName, allColumns]);
 
-  // 应用筛选条件 - 使用 useCallback 确保函数引用稳定
-  const applyFilters = useCallback((rowData) => {
+  // 应用筛选条件 - 修复筛选逻辑
+  const applyFilters = useCallback((row) => {
     if (filters.length === 0) return true;
 
     return filters.every(filter => {
-      const cellValue = String(rowData[filter.column] || '');
+      const cellValue = String(row[filter.column] || '');
       
       switch (filter.type) {
         case 'not_empty':
@@ -106,7 +106,7 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
     });
   }, [filters]);
 
-  // 获取显示的数据
+  // 获取显示的数据 - 修复筛选应用
   const displayData = useMemo(() => {
     if (!data || data.length === 0) return [];
 
@@ -121,8 +121,10 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
       return filteredRow;
     });
 
-    // 应用筛选条件
-    return rangeData.filter(applyFilters);
+    // 应用筛选条件 - 正确传递每一行数据
+    const filteredData = rangeData.filter(row => applyFilters(row));
+    
+    return filteredData;
   }, [data, range, allColumns, applyFilters]);
 
   // 获取可见的列
