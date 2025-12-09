@@ -162,7 +162,7 @@ const Index = () => {
 
         {/* 底部信息 - 添加纯色背景 */}
         <div className="text-center mt-12 text-gray-500 text-sm card-solid-bg rounded-lg p-4 border border-gray-200">
-          <p>支持的文件格式: .xlsx, .xls | 最大文件大小: 10MB | 单击单元格查看详情，在预览窗口双击编辑</p>
+          <p>支持的文件格式: .xlsx, .xls | 最大文件大小: 100MB | 单击单元格查看详情，在预览窗口双击编辑</p>
         </div>
       </div>
     </div>

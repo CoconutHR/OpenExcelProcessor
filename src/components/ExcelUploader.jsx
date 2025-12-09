@@ -28,9 +28,9 @@ const ExcelUploader = ({ onFileUpload }) => {
       return;
     }
 
-    // 验证文件大小 (10MB)
-    if (file.size > 10 * 1024 * 1024) {
-      setError('文件大小不能超过 10MB');
+    // 验证文件大小 (100MB)
+    if (file.size > 100 * 1024 * 1024) {
+      setError('文件大小不能超过 100MB');
       return;
     }
 
@@ -153,7 +153,7 @@ const ExcelUploader = ({ onFileUpload }) => {
           </div>
 
           <p className="text-sm text-gray-500">
-            支持 .xlsx 和 .xls 格式，最大 10MB
+            支持 .xlsx 和 .xls 格式，最大 100MB
           </p>
         </div>
       </div>
