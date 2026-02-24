@@ -22,35 +22,30 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
   const [selectedKeys, setSelectedKeys] = useState([]);
   const [newColumnName, setNewColumnName] = useState('');
   
-  // 键值对解析状态
   const [keepBraces, setKeepBraces] = useState(false);
   const [customSeparator, setCustomSeparator] = useState(';');
   const [enableSeparateColumns, setEnableSeparateColumns] = useState(false);
   const [columnPrefix, setColumnPrefix] = useState('');
   const [excludeKeys, setExcludeKeys] = useState(false);
 
-  // 智能处理状态
   const [parsedData, setParsedData] = useState(null);
-  const [dataType, setDataType] = useState(null); // 'json' or 'jsonl'
+  const [dataType, setDataType] = useState(null);
   const [customColumnNames, setCustomColumnNames] = useState({});
   const [deleteMode, setDeleteMode] = useState('specific');
   const [keysToDelete, setKeysToDelete] = useState([]);
   const [deleteKeywordInput, setDeleteKeywordInput] = useState('');
 
-  // 获取可用的列
   const availableColumns = useMemo(() => {
     if (!data || data.length === 0) return [];
     return Object.keys(data[0]).filter(key => key !== '__rowIndex');
   }, [data]);
 
-  // 获取显示的数据（根据选中范围）
   const displayData = useMemo(() => {
     if (!data || !selectedRange) return [];
     const { startRow, endRow } = selectedRange;
     return data.slice(startRow, endRow + 1);
   }, [data, selectedRange]);
 
-  // 修复的键值对解析函数 - 正确处理嵌套花括号
   const parseKeyValuePairs = (content) => {
     if (!content) return [];
     
@@ -108,7 +103,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     return keyValuePairs;
   };
 
-  // 按行关键字解析 - 修复空格匹配问题
   const parseByLineKeywords = (content, keywords) => {
     if (!content || !keywords) return '';
     
@@ -125,7 +119,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     return matchedLines.join('\n');
   };
 
-  // 智能处理 - 处理转义字符
   const processEscapeCharacters = (text) => {
     if (typeof text !== 'string') return text;
     return text
@@ -137,7 +130,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
       .replace(/\\'/g, "'");
   };
 
-  // 智能处理 - 判断是否为 JSON 格式
   const isValidJSON = (str) => {
     try {
       const parsed = JSON.parse(str);
@@ -147,14 +139,12 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     }
   };
 
-  // 智能处理 - 判断是否为 JSONL 格式
   const isJSONLFormat = (str) => {
     if (typeof str !== 'string') return false;
     const jsonlPattern = /\{[^{}]+:[^{}]+\}/;
     return jsonlPattern.test(str);
   };
 
-  // 智能处理 - 解析 JSON 数据
   const parseJSON = (jsonString) => {
     try {
       const parsed = JSON.parse(jsonString);
@@ -192,7 +182,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     }
   };
 
-  // 智能处理 - 解析 JSONL 格式
   const parseJSONL = (content) => {
     if (!content) return [];
     
@@ -262,7 +251,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     return keyValuePairs;
   };
 
-  // 处理单元格选择（键值对模式）
   const handleCellSelect = (rowIndex, columnName) => {
     const cellContent = data[rowIndex][columnName];
     const keyValues = parseKeyValuePairs(cellContent);
@@ -274,7 +262,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     setColumnPrefix('');
   };
 
-  // 智能处理 - 处理单元格选择
   const handleSmartCellSelect = (rowIndex, columnName) => {
     const cellContent = data[rowIndex][columnName];
     const cellString = String(cellContent || '');
@@ -312,7 +299,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     setSelectedCell({ rowIndex, columnName, content: cellContent });
   };
 
-  // 处理键选择
   const handleKeySelection = (key, checked) => {
     if (checked) {
       setSelectedKeys(prev => [...prev, key]);
@@ -328,7 +314,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     }
   };
 
-  // 全选键值对
   const handleSelectAllKeys = () => {
     if (extractionType === 'smart') {
       if (dataType === 'json') {
@@ -342,7 +327,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     }
   };
 
-  // 全不选键值对
   const handleDeselectAllKeys = () => {
     setSelectedKeys([]);
     if (extractionType === 'smart') {
@@ -350,13 +334,11 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     }
   };
 
-  // 处理分隔符输入
   const handleSeparatorChange = (value) => {
     const processedValue = value.replace(/\\n/g, '\n');
     setCustomSeparator(processedValue);
   };
 
-  // 处理自定义列名输入
   const handleCustomColumnNameChange = (key, value) => {
     setCustomColumnNames(prev => ({
       ...prev,
@@ -364,7 +346,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     }));
   };
 
-  // 应用键值对提取到整列
   const applyKeyValueExtraction = () => {
     if (!selectedCell || selectedKeys.length === 0) {
       alert('请选择要提取的键');
@@ -436,7 +417,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     setColumnPrefix('');
   };
 
-  // 应用关键字提取到整列
   const applyKeywordExtraction = () => {
     if (!selectedColumn || !keywordInput.trim() || !newColumnName.trim()) {
       alert('请选择列、输入关键词并设置新列名');
@@ -458,7 +438,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     setNewColumnName('');
   };
 
-  // 智能处理 - 应用 JSON 提取
   const applyJSONExtraction = () => {
     if (!selectedCell || selectedKeys.length === 0 || !parsedData) {
       alert('请选择要提取的字段');
@@ -499,7 +478,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     setCustomColumnNames({});
   };
 
-  // 智能处理 - 应用 JSONL 提取
   const applyJSONLExtraction = () => {
     if (!selectedCell || selectedKeys.length === 0 || !parsedData) {
       alert('请选择要提取的键值对');
@@ -552,7 +530,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     setCustomColumnNames({});
   };
 
-  // 智能处理 - 处理删除键选择
   const handleDeleteKeySelection = (uniqueId, checked) => {
     if (checked) {
       setKeysToDelete(prev => [...prev, uniqueId]);
@@ -561,17 +538,14 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     }
   };
 
-  // 智能处理 - 全选删除键
   const handleSelectAllDeleteKeys = () => {
     setKeysToDelete(parsedData.map(kv => kv.uniqueId));
   };
 
-  // 智能处理 - 全不选删除键
   const handleDeselectAllDeleteKeys = () => {
     setKeysToDelete([]);
   };
 
-  // 智能处理 - 应用删除操作（修复空行问题）
   const applyDelete = () => {
     if (!selectedCell || !parsedData) {
       alert('请先选择单元格');
@@ -624,7 +598,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     setDeleteKeywordInput('');
   };
 
-  // 智能处理 - 预览删除效果
   const previewDelete = () => {
     if (!selectedCell || !parsedData) return '';
     
@@ -659,7 +632,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     return newContent;
   };
 
-  // 预览关键字提取结果
   const previewKeywordExtraction = () => {
     if (!selectedColumn || !keywordInput.trim()) return [];
     
@@ -674,7 +646,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     });
   };
 
-  // 预览键值对提取结果
   const previewKeyValueExtraction = () => {
     if (!selectedCell || selectedKeys.length === 0) return '';
     
@@ -813,30 +784,38 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                 <div className="space-y-4">
                   {dataType && parsedData && parsedData.length > 0 ? (
                     <>
+                      {/* 推荐配色方案：淡绿色到淡蓝色 (清新自然，与紫色形成冷暖对比) */}
                       <div className={`p-4 rounded-lg border ${
                         dataType === 'jsonl' 
-                          ? 'bg-gradient-to-r from-pink-50 to-blue-50 border-pink-200' 
+                          ? 'bg-gradient-to-r from-green-50 to-blue-50 border-green-200' 
                           : 'bg-gradient-to-r from-purple-50 to-blue-50 border-purple-200'
                       }`}>
                         <h4 className={`font-medium mb-2 flex items-center gap-2 ${
-                          dataType === 'jsonl' ? 'text-pink-900' : 'text-purple-900'
+                          dataType === 'jsonl' ? 'text-green-900' : 'text-purple-900'
                         }`}>
                           <Check className="h-4 w-4" />
                           已识别: 第 {selectedCell.rowIndex + 1} 行，{selectedCell.columnName} 列
                         </h4>
                         <p className={`text-sm ${
-                          dataType === 'jsonl' ? 'text-pink-800' : 'text-purple-800'
+                          dataType === 'jsonl' ? 'text-green-800' : 'text-purple-800'
                         }`}>
                           数据类型: <Badge variant="outline" className="ml-1 bg-white">
                             {dataType === 'json' ? 'JSON 格式' : 'JSONL 格式'}
                           </Badge>
                         </p>
                         <p className={`text-sm mt-1 ${
-                          dataType === 'jsonl' ? 'text-pink-800' : 'text-purple-800'
+                          dataType === 'jsonl' ? 'text-green-800' : 'text-purple-800'
                         }`}>
                           解析到 {parsedData.length} 个字段
                         </p>
                       </div>
+                      
+                      {/* 
+                      备选配色方案（如果您更喜欢温暖色调）：
+                      淡粉色到淡黄色 - 将上面的 JSONL 部分改为：
+                      'bg-gradient-to-r from-pink-50 to-yellow-50 border-pink-200'
+                      'text-pink-900' 和 'text-pink-800'
+                      */}
 
                       {dataType === 'json' ? (
                         <div>
@@ -970,7 +949,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                             {selectedKeys.length > 0 && (
                               <Button 
                                 onClick={applyJSONLExtraction}
-                                className="w-full bg-gradient-to-r from-pink-600 to-blue-600 hover:from-pink-700 hover:to-blue-700 text-white"
+                                className="w-full bg-gradient-to-r from-green-600 to-blue-600 hover:from-green-700 hover:to-blue-700 text-white"
                               >
                                 <Plus className="h-4 w-4 mr-2" />
                                 分别提取选中键值对到新列 ({selectedKeys.length} 个)
