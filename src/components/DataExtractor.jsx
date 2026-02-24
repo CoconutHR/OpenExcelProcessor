@@ -1,3 +1,4 @@
+
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import { CardContent, CardHeader, Card, CardTitle } from '@/components/ui/card';
@@ -9,11 +10,11 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { SelectItem, Select, SelectContent, SelectValue, SelectTrigger } from '@/components/ui/select';
-import { Copy, Search, X, Check, Columns, FileText, Plus, Download, ArrowRight, Key, Settings } from 'lucide-react';
+import { Sparkles, Check, Columns, FileText, ArrowRight, Trash2, Copy, Search, X, AlertCircle, Plus, Download, Layers, Key, Settings } from 'lucide-react';
+import { AlertDescription, Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-
 const DataExtractor = ({ data, onDataChange, selectedRange }) => {
-  const [extractionType, setExtractionType] = useState('keyvalue');
+  const [extractionType, setExtractionType] = useState('smart');
   const [selectedCell, setSelectedCell] = useState(null);
   const [selectedColumn, setSelectedColumn] = useState('');
   const [keywordInput, setKeywordInput] = useState('');
@@ -21,67 +22,193 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
   const [selectedKeys, setSelectedKeys] = useState([]);
   const [newColumnName, setNewColumnName] = useState('');
   
-  // 新增状态：保留花括号选项和自定义分隔符
   const [keepBraces, setKeepBraces] = useState(false);
   const [customSeparator, setCustomSeparator] = useState(';');
-  
-  // 新增状态：分列提取模式
   const [enableSeparateColumns, setEnableSeparateColumns] = useState(false);
   const [columnPrefix, setColumnPrefix] = useState('');
-  
-  // 新增状态：单元格中不写入键
   const [excludeKeys, setExcludeKeys] = useState(false);
 
-  // 获取可用的列
+  const [parsedData, setParsedData] = useState(null);
+  const [dataType, setDataType] = useState(null);
+  const [customColumnNames, setCustomColumnNames] = useState({});
+  const [deleteMode, setDeleteMode] = useState('specific');
+  const [keysToDelete, setKeysToDelete] = useState([]);
+  const [deleteKeywordInput, setDeleteKeywordInput] = useState('');
+  const [detectedPrefix, setDetectedPrefix] = useState('');
+  const [detectedSuffix, setDetectedSuffix] = useState('');
+  const [multipleJsonBlocks, setMultipleJsonBlocks] = useState([]);
+
   const availableColumns = useMemo(() => {
     if (!data || data.length === 0) return [];
     return Object.keys(data[0]).filter(key => key !== '__rowIndex');
   }, [data]);
 
-  // 获取显示的数据（根据选中范围）
   const displayData = useMemo(() => {
     if (!data || !selectedRange) return [];
     const { startRow, endRow } = selectedRange;
     return data.slice(startRow, endRow + 1);
   }, [data, selectedRange]);
 
-  // 修复的键值对解析函数 - 正确处理嵌套花括号
+  // 清理字符串的转义字符和首尾引号
+  const cleanString = (str) => {
+    if (typeof str !== 'string') return str;
+    
+    // 去除首尾的引号
+    let cleaned = str.trim();
+    if ((cleaned.startsWith('"') && cleaned.endsWith('"')) || 
+        (cleaned.startsWith("'") && cleaned.endsWith("'"))) {
+      cleaned = cleaned.slice(1, -1);
+    }
+    
+    // 处理转义字符
+    cleaned = cleaned
+      .replace(/\\n/g, '\n')
+      .replace(/\\t/g, '\t')
+      .replace(/\\r/g, '\r')
+      .replace(/\\\\/g, '\\')
+      .replace(/\\"/g, '"')
+      .replace(/\\'/g, "'");
+    
+    return cleaned;
+  };
+
+  // 增强的JSON提取功能 - 区分 JSONL 和多 JSON 块
+  const extractJsonBlocks = (text) => {
+    if (!text) return { blocks: [], prefix: '', suffix: '', separators: [], isJsonL: false };
+    
+    const str = String(text).trim();
+    const blocks = [];
+    const separators = [];
+    let currentIndex = 0;
+    let prefix = '';
+    let suffix = '';
+    
+    while (currentIndex < str.length) {
+      const openBraceIndex = str.indexOf('{', currentIndex);
+      
+      if (openBraceIndex === -1) {
+        if (blocks.length > 0) {
+          suffix = str.substring(currentIndex).trim();
+        }
+        break;
+      }
+      
+      if (blocks.length === 0 && openBraceIndex > 0) {
+        prefix = str.substring(0, openBraceIndex).trim();
+      }
+      
+      if (blocks.length > 0 && openBraceIndex > currentIndex) {
+        const separator = str.substring(currentIndex, openBraceIndex).trim();
+        separators.push(separator);
+      }
+      
+      let braceCount = 0;
+      let jsonEndIndex = -1;
+      
+      for (let i = openBraceIndex; i < str.length; i++) {
+        if (str[i] === '{') braceCount++;
+        if (str[i] === '}') {
+          braceCount--;
+          if (braceCount === 0) {
+            jsonEndIndex = i;
+            break;
+          }
+        }
+      }
+      
+      if (jsonEndIndex !== -1) {
+        const jsonStr = str.substring(openBraceIndex, jsonEndIndex + 1);
+        
+        try {
+          const parsed = JSON.parse(jsonStr);
+          if (typeof parsed === 'object' && parsed !== null) {
+            blocks.push({
+              content: jsonStr,
+              parsed: parsed,
+              startIndex: openBraceIndex,
+              endIndex: jsonEndIndex + 1
+            });
+          }
+        } catch (e) {
+          // 如果不是有效的JSON，跳过
+        }
+        
+        currentIndex = jsonEndIndex + 1;
+      } else {
+        currentIndex = openBraceIndex + 1;
+      }
+    }
+    
+    // 判断是否为 JSONL 格式
+    let isJsonL = false;
+    if (blocks.length > 1) {
+      const hasOnlyWhitespaceSeparators = separators.every(sep => 
+        sep === '' || /^\s*$/.test(sep)
+      );
+      const hasNoMeaningfulPrefixSuffix = (prefix === '' || /^\s*$/.test(prefix)) && 
+                                          (suffix === '' || /^\s*$/.test(suffix));
+      
+      if (hasOnlyWhitespaceSeparators && hasNoMeaningfulPrefixSuffix) {
+        isJsonL = true;
+      }
+    }
+    
+    return { blocks, prefix, suffix, separators, isJsonL };
+  };
+
+  const extractContentWithPrefix = (text) => {
+    if (!text) return { content: '', prefix: '', suffix: '' };
+    
+    const str = String(text).trim();
+    
+    const jsonStartIndex = str.indexOf('{');
+    const jsonEndIndex = str.lastIndexOf('}');
+    
+    if (jsonStartIndex > 0 && jsonEndIndex > jsonStartIndex) {
+      const prefix = str.substring(0, jsonStartIndex).trim();
+      const content = str.substring(jsonStartIndex, jsonEndIndex + 1);
+      const suffix = str.substring(jsonEndIndex + 1).trim();
+      return { content, prefix, suffix };
+    } else if (jsonStartIndex === 0 && jsonEndIndex === str.length - 1) {
+      return { content: str, prefix: '', suffix: '' };
+    } else if (jsonStartIndex === 0 && jsonEndIndex < str.length - 1) {
+      const content = str.substring(jsonStartIndex, jsonEndIndex + 1);
+      const suffix = str.substring(jsonEndIndex + 1).trim();
+      return { content, prefix: '', suffix };
+    }
+    
+    return { content: str, prefix: '', suffix: '' };
+  };
+
   const parseKeyValuePairs = (content) => {
     if (!content) return [];
     
     const text = String(content);
     const keyValuePairs = [];
     
-    // 改进的正则表达式，使用非贪婪匹配和更精确的模式
-    // 匹配 {key:value} 格式，其中 value 可能包含嵌套的花括号
     let startIndex = 0;
     
     while (startIndex < text.length) {
-      // 查找下一个开始的花括号
       const openBraceIndex = text.indexOf('{', startIndex);
       if (openBraceIndex === -1) break;
       
-      // 查找冒号位置
       const colonIndex = text.indexOf(':', openBraceIndex + 1);
       if (colonIndex === -1) {
         startIndex = openBraceIndex + 1;
         continue;
       }
       
-      // 提取键名
       const key = text.substring(openBraceIndex + 1, colonIndex).trim();
       if (!key) {
         startIndex = openBraceIndex + 1;
         continue;
       }
       
-      // 从冒号后开始查找匹配的闭合花括号
       let braceCount = 1;
       let valueStartIndex = colonIndex + 1;
       let currentIndex = valueStartIndex;
       let closeBraceIndex = -1;
       
-      // 逐字符扫描，正确计算花括号嵌套层级
       while (currentIndex < text.length && braceCount > 0) {
         const char = text[currentIndex];
         if (char === '{') {
@@ -97,14 +224,12 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
       }
       
       if (closeBraceIndex !== -1) {
-        // 提取值（保留内部的花括号）
         const value = text.substring(valueStartIndex, closeBraceIndex).trim();
         const original = text.substring(openBraceIndex, closeBraceIndex + 1);
         
         keyValuePairs.push({ key, value, original });
         startIndex = closeBraceIndex + 1;
       } else {
-        // 没有找到匹配的闭合花括号，跳过这个开始花括号
         startIndex = openBraceIndex + 1;
       }
     }
@@ -112,18 +237,15 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     return keyValuePairs;
   };
 
-  // 按行关键字解析 - 修复空格匹配问题
   const parseByLineKeywords = (content, keywords) => {
     if (!content || !keywords) return '';
     
     const text = String(content);
     const lines = text.split('\n');
-    // 保持关键词的原始格式，包括空格，不进行 trim 处理
     const keywordList = keywords.split(',').map(k => k).filter(k => k !== '');
     
     const matchedLines = lines.filter(line => {
       return keywordList.some(keyword => {
-        // 直接进行字符串匹配，保持精确匹配包括空格
         return line.includes(keyword);
       });
     });
@@ -131,7 +253,143 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     return matchedLines.join('\n');
   };
 
-  // 处理单元格选择（键值对模式）
+  const processEscapeCharacters = (text) => {
+    if (typeof text !== 'string') return text;
+    return text
+      .replace(/\\n/g, '\n')
+      .replace(/\\t/g, '\t')
+      .replace(/\\r/g, '\r')
+      .replace(/\\\\/g, '\\')
+      .replace(/\\"/g, '"')
+      .replace(/\\'/g, "'");
+  };
+
+  const isValidJSON = (str) => {
+    try {
+      const parsed = JSON.parse(str);
+      return typeof parsed === 'object' && parsed !== null;
+    } catch (e) {
+      return false;
+    }
+  };
+
+  const isJSONLFormat = (str) => {
+    if (typeof str !== 'string') return false;
+    const jsonlPattern = /\{[^{}]+:[^{}]+\}/;
+    return jsonlPattern.test(str);
+  };
+
+  const parseJSON = (jsonString) => {
+    try {
+      const parsed = JSON.parse(jsonString);
+      const keyValuePairs = [];
+      
+      const extractKeyValues = (obj, prefix = '') => {
+        Object.entries(obj).forEach(([key, value]) => {
+          const fullKey = prefix ? `${prefix}.${key}` : key;
+          
+          if (value && typeof value === 'object' && !Array.isArray(value)) {
+            extractKeyValues(value, fullKey);
+          } else {
+            let processedValue = value;
+            if (typeof value === 'string') {
+              processedValue = processEscapeCharacters(value);
+            } else if (Array.isArray(value)) {
+              processedValue = JSON.stringify(value);
+            } else if (typeof value === 'object' && value !== null) {
+              processedValue = JSON.stringify(value);
+            }
+            
+            keyValuePairs.push({
+              key: fullKey,
+              value: processedValue,
+              originalValue: value
+            });
+          }
+        });
+      };
+      
+      extractKeyValues(parsed);
+      return keyValuePairs;
+    } catch (e) {
+      return null;
+    }
+  };
+
+  const parseJSONL = (content) => {
+    if (!content) return [];
+    
+    const text = String(content);
+    const keyValuePairs = [];
+    let startIndex = 0;
+    const keyCount = {};
+    
+    while (startIndex < text.length) {
+      const openBraceIndex = text.indexOf('{', startIndex);
+      if (openBraceIndex === -1) break;
+      
+      const colonIndex = text.indexOf(':', openBraceIndex + 1);
+      if (colonIndex === -1) {
+        startIndex = openBraceIndex + 1;
+        continue;
+      }
+      
+      const rawKey = text.substring(openBraceIndex + 1, colonIndex).trim();
+      if (!rawKey) {
+        startIndex = openBraceIndex + 1;
+        continue;
+      }
+      
+      // 清理键名：去除引号和转义字符
+      const key = cleanString(rawKey);
+      
+      let braceCount = 1;
+      let valueStartIndex = colonIndex + 1;
+      let currentIndex = valueStartIndex;
+      let closeBraceIndex = -1;
+      
+      while (currentIndex < text.length && braceCount > 0) {
+        const char = text[currentIndex];
+        if (char === '{') {
+          braceCount++;
+        } else if (char === '}') {
+          braceCount--;
+          if (braceCount === 0) {
+            closeBraceIndex = currentIndex;
+            break;
+          }
+        }
+        currentIndex++;
+      }
+      
+      if (closeBraceIndex !== -1) {
+        const rawValue = text.substring(valueStartIndex, closeBraceIndex).trim();
+        const original = text.substring(openBraceIndex, closeBraceIndex + 1);
+        
+        // 清理值：去除引号和处理转义字符
+        const processedValue = cleanString(rawValue);
+        
+        keyCount[key] = (keyCount[key] || 0) + 1;
+        const uniqueId = `${key}_${keyCount[key]}_${openBraceIndex}`;
+        
+        keyValuePairs.push({ 
+          key, 
+          value: processedValue, 
+          original,
+          startIndex: openBraceIndex,
+          endIndex: closeBraceIndex + 1,
+          uniqueId,
+          occurrence: keyCount[key]
+        });
+        startIndex = closeBraceIndex + 1;
+      } else {
+        startIndex = openBraceIndex + 1;
+      }
+    }
+    
+    return keyValuePairs;
+  };
+
   const handleCellSelect = (rowIndex, columnName) => {
     const cellContent = data[rowIndex][columnName];
     const keyValues = parseKeyValuePairs(cellContent);
@@ -143,41 +401,166 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     setColumnPrefix('');
   };
 
-  // 处理键选择
+  const handleSmartCellSelect = (rowIndex, columnName) => {
+    const cellContent = data[rowIndex][columnName];
+    const cellString = String(cellContent || '');
+    
+    // 首先检查是否有多个JSON块
+    const { blocks, prefix, suffix, separators, isJsonL } = extractJsonBlocks(cellString);
+    
+    // 如果识别为 JSONL 格式，使用 JSONL 解析
+    if (blocks.length > 1 && isJsonL) {
+      const { content, prefix: singlePrefix, suffix: singleSuffix } = extractContentWithPrefix(cellString);
+      
+      const parsed = parseJSONL(content);
+      if (parsed.length > 0) {
+        setDataType('jsonl');
+        setParsedData(parsed);
+        setMultipleJsonBlocks([]);
+        setSelectedCell({ rowIndex, columnName, content: cellContent });
+        setDetectedPrefix(singlePrefix);
+        setDetectedSuffix(singleSuffix);
+        setSelectedKeys([]);
+        setCustomColumnNames({});
+        setKeysToDelete([]);
+        setDeleteKeywordInput('');
+        return;
+      }
+    }
+    
+    // 如果有多个JSON块且不是JSONL（有其他文本分隔）
+    if (blocks.length > 1 && !isJsonL) {
+      const allFields = [];
+      blocks.forEach((block, blockIndex) => {
+        const parsed = parseJSON(block.content);
+        if (parsed && parsed.length > 0) {
+          parsed.forEach(field => {
+            allFields.push({
+              ...field,
+              blockIndex: blockIndex + 1,
+              blockId: `block${blockIndex + 1}_${field.key}`
+            });
+          });
+        }
+      });
+      
+      if (allFields.length > 0) {
+        setDataType('multipleJson');
+        setParsedData(allFields);
+        setMultipleJsonBlocks(blocks);
+        setSelectedCell({ rowIndex, columnName, content: cellContent });
+        setDetectedPrefix(prefix);
+        setDetectedSuffix(suffix);
+        setSelectedKeys([]);
+        setCustomColumnNames({});
+        setKeysToDelete([]);
+        setDeleteKeywordInput('');
+        return;
+      }
+    }
+    
+    // 提取内容和前后缀
+    const { content, prefix: singlePrefix, suffix: singleSuffix } = extractContentWithPrefix(cellString);
+    
+    // 尝试解析单个JSON
+    if (isValidJSON(content)) {
+      const parsed = parseJSON(content);
+      if (parsed && parsed.length > 0) {
+        setDataType('json');
+        setParsedData(parsed);
+        setMultipleJsonBlocks([]);
+        setSelectedCell({ rowIndex, columnName, content: cellContent });
+        setDetectedPrefix(singlePrefix);
+        setDetectedSuffix(singleSuffix);
+        setSelectedKeys([]);
+        setCustomColumnNames({});
+        setKeysToDelete([]);
+        setDeleteKeywordInput('');
+        return;
+      }
+    }
+    
+    // 尝试解析 JSONL
+    if (isJSONLFormat(content)) {
+      const parsed = parseJSONL(content);
+      if (parsed.length > 0) {
+        setDataType('jsonl');
+        setParsedData(parsed);
+        setMultipleJsonBlocks([]);
+        setSelectedCell({ rowIndex, columnName, content: cellContent });
+        setDetectedPrefix(singlePrefix);
+        setDetectedSuffix(singleSuffix);
+        setSelectedKeys([]);
+        setCustomColumnNames({});
+        setKeysToDelete([]);
+        setDeleteKeywordInput('');
+        return;
+      }
+    }
+    
+    setDataType(null);
+    setParsedData(null);
+    setMultipleJsonBlocks([]);
+    setSelectedCell({ rowIndex, columnName, content: cellContent });
+    setDetectedPrefix('');
+    setDetectedSuffix('');
+  };
+
   const handleKeySelection = (key, checked) => {
     if (checked) {
       setSelectedKeys(prev => [...prev, key]);
     } else {
       setSelectedKeys(prev => prev.filter(k => k !== key));
+      if (extractionType === 'smart') {
+        setCustomColumnNames(prev => {
+          const newNames = { ...prev };
+          delete newNames[key];
+          return newNames;
+        });
+      }
     }
   };
 
-  // 全选键值对
   const handleSelectAllKeys = () => {
-    const allKeys = extractedKeyValues.map(kv => kv.key);
-    setSelectedKeys(allKeys);
+    if (extractionType === 'smart') {
+      if (dataType === 'json') {
+        setSelectedKeys(parsedData.map(kv => kv.key));
+      } else if (dataType === 'jsonl') {
+        setSelectedKeys(parsedData.map(kv => kv.uniqueId));
+      } else if (dataType === 'multipleJson') {
+        setSelectedKeys(parsedData.map(kv => kv.blockId));
+      }
+    } else {
+      const allKeys = extractedKeyValues.map(kv => kv.key);
+      setSelectedKeys(allKeys);
+    }
   };
 
-  // 全不选键值对
   const handleDeselectAllKeys = () => {
     setSelectedKeys([]);
+    if (extractionType === 'smart') {
+      setCustomColumnNames({});
+    }
   };
 
-  // 处理分隔符输入，支持换行符
   const handleSeparatorChange = (value) => {
-    // 将 \n 转换为实际的换行符
     const processedValue = value.replace(/\\n/g, '\n');
     setCustomSeparator(processedValue);
   };
 
-  // 应用键值对提取到整列 - 支持分列模式和不写入键功能
+  const handleCustomColumnNameChange = (key, value) => {
+    setCustomColumnNames(prev => ({
+      ...prev,
+      [key]: value
+    }));
+  };
+
   const applyKeyValueExtraction = () => {
     if (!selectedCell || selectedKeys.length === 0) {
       alert('请选择要提取的键');
       return;
     }
 
-    // 验证列名输入
     if (enableSeparateColumns) {
       // 分列模式允许前缀为空
     } else {
@@ -191,9 +574,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     const updatedData = [...data];
     
     if (enableSeparateColumns) {
-      // 分列模式：为每个键创建单独的列
       selectedKeys.forEach(selectedKey => {
-        // 如果前缀为空，直接使用键名作为列名，否则添加前缀
         const newColName = columnPrefix.trim() ? `${columnPrefix.trim()}${selectedKey}` : selectedKey;
         
         updatedData.forEach(row => {
@@ -202,15 +583,11 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
           const found = keyValues.find(kv => kv.key === selectedKey);
           
           if (found) {
-            // 根据用户选择决定写入的内容格式
             if (excludeKeys) {
-              // 只写入值
               row[newColName] = found.value;
             } else if (keepBraces) {
-              // 保留花括号格式
               row[newColName] = `{${found.key}:${found.value}}`;
             } else {
-              // 键:值格式
               row[newColName] = `${found.key}:${found.value}`;
             }
           } else {
@@ -219,25 +596,19 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
         });
       });
     } else {
-      // 合并模式：所有键值对合并到一个列
       updatedData.forEach(row => {
         const cellContent = row[columnName];
         const keyValues = parseKeyValuePairs(cellContent);
         
-        // 提取选中的键值对
         const extractedValues = selectedKeys.map(selectedKey => {
           const found = keyValues.find(kv => kv.key === selectedKey);
           if (!found) return '';
           
-          // 根据用户选择决定写入的内容格式
           if (excludeKeys) {
-            // 只写入值
             return found.value;
           } else if (keepBraces) {
-            // 保留花括号格式
             return `{${found.key}:${found.value}}`;
           } else {
-            // 键:值格式
             return `${found.key}:${found.value}`;
           }
         }).filter(v => v).join(customSeparator);
@@ -248,7 +619,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
 
     onDataChange(updatedData);
     
-    // 重置状态
     setSelectedCell(null);
     setExtractedKeyValues([]);
     setSelectedKeys([]);
@@ -256,7 +626,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     setColumnPrefix('');
   };
 
-  // 应用关键字提取到整列
   const applyKeywordExtraction = () => {
     if (!selectedColumn || !keywordInput.trim() || !newColumnName.trim()) {
       alert('请选择列、输入关键词并设置新列名');
@@ -265,7 +634,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
 
     const updatedData = [...data];
     
-    // 为每一行添加新列
     updatedData.forEach(row => {
       const cellContent = row[selectedColumn];
       const extractedContent = parseByLineKeywords(cellContent, keywordInput);
@@ -274,13 +642,274 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
 
     onDataChange(updatedData);
     
-    // 重置状态
     setSelectedColumn('');
     setKeywordInput('');
     setNewColumnName('');
   };
 
-  // 预览关键字提取结果
+  const applyJSONExtraction = () => {
+    if (!selectedCell || selectedKeys.length === 0 || !parsedData) {
+      alert('请选择要提取的字段');
+      return;
+    }
+
+    const { columnName } = selectedCell;
+    const updatedData = [...data];
+    
+    selectedKeys.forEach(selectedKey => {
+      const keyData = parsedData.find(kv => kv.key === selectedKey);
+      if (!keyData) return;
+      
+      const newColumnName = customColumnNames[selectedKey]?.trim() || selectedKey;
+      
+      updatedData.forEach(row => {
+        const cellContent = String(row[columnName] || '');
+        const { content } = extractContentWithPrefix(cellContent);
+        
+        if (isValidJSON(content)) {
+          const parsed = parseJSON(content);
+          if (parsed) {
+            const found = parsed.find(kv => kv.key === selectedKey);
+            row[newColumnName] = found ? found.value : '';
+          } else {
+            row[newColumnName] = '';
+          }
+        } else {
+          row[newColumnName] = '';
+        }
+      });
+    });
+
+    onDataChange(updatedData);
+    
+    setSelectedCell(null);
+    setParsedData(null);
+    setDataType(null);
+    setSelectedKeys([]);
+    setCustomColumnNames({});
+    setDetectedPrefix('');
+    setDetectedSuffix('');
+    setMultipleJsonBlocks([]);
+  };
+
+  const applyMultipleJsonExtraction = () => {
+    if (!selectedCell || selectedKeys.length === 0 || !parsedData) {
+      alert('请选择要提取的字段');
+      return;
+    }
+
+    const { columnName } = selectedCell;
+    const updatedData = [...data];
+    
+    selectedKeys.forEach(selectedBlockId => {
+      const fieldData = parsedData.find(kv => kv.blockId === selectedBlockId);
+      if (!fieldData) return;
+      
+      const newColumnName = customColumnNames[selectedBlockId]?.trim() || 
+                           `Block${fieldData.blockIndex}_${fieldData.key}`;
+      
+      updatedData.forEach(row => {
+        const cellContent = String(row[columnName] || '');
+        const { blocks } = extractJsonBlocks(cellContent);
+        
+        if (blocks.length > fieldData.blockIndex - 1) {
+          const targetBlock = blocks[fieldData.blockIndex - 1];
+          const parsed = parseJSON(targetBlock.content);
+          if (parsed) {
+            const found = parsed.find(kv => kv.key === fieldData.key);
+            row[newColumnName] = found ? found.value : '';
+          } else {
+            row[newColumnName] = '';
+          }
+        } else {
+          row[newColumnName] = '';
+        }
+      });
+    });
+
+    onDataChange(updatedData);
+    
+    setSelectedCell(null);
+    setParsedData(null);
+    setDataType(null);
+    setSelectedKeys([]);
+    setCustomColumnNames({});
+    setDetectedPrefix('');
+    setDetectedSuffix('');
+    setMultipleJsonBlocks([]);
+  };
+
+  const applyJSONLExtraction = () => {
+    if (!selectedCell || selectedKeys.length === 0 || !parsedData) {
+      alert('请选择要提取的键值对');
+      return;
+    }
+
+    const { columnName } = selectedCell;
+    const updatedData = [...data];
+    
+    const keyGroups = {};
+    selectedKeys.forEach(uniqueId => {
+      const item = parsedData.find(kv => kv.uniqueId === uniqueId);
+      if (item) {
+        if (!keyGroups[item.key]) {
+          keyGroups[item.key] = [];
+        }
+        keyGroups[item.key].push(uniqueId);
+      }
+    });
+    
+    Object.entries(keyGroups).forEach(([key, uniqueIds]) => {
+      const newColumnName = customColumnNames[uniqueIds[0]]?.trim() || key;
+      
+      updatedData.forEach(row => {
+        const cellContent = String(row[columnName] || '');
+        const { content } = extractContentWithPrefix(cellContent);
+        
+        if (isJSONLFormat(content)) {
+          const parsed = parseJSONL(content);
+          if (parsed) {
+            const matchedValues = uniqueIds.map(uid => {
+              const found = parsed.find(kv => kv.uniqueId === uid);
+              return found ? found.value : '';
+            }).filter(v => v);
+            
+            row[newColumnName] = matchedValues.join('; ');
+          } else {
+            row[newColumnName] = '';
+          }
+        } else {
+          row[newColumnName] = '';
+        }
+      });
+    });
+
+    onDataChange(updatedData);
+    
+    setSelectedCell(null);
+    setParsedData(null);
+    setDataType(null);
+    setSelectedKeys([]);
+    setCustomColumnNames({});
+    setDetectedPrefix('');
+    setDetectedSuffix('');
+  };
+
+  const handleDeleteKeySelection = (uniqueId, checked) => {
+    if (checked) {
+      setKeysToDelete(prev => [...prev, uniqueId]);
+    } else {
+      setKeysToDelete(prev => prev.filter(k => k !== uniqueId));
+    }
+  };
+
+  const handleSelectAllDeleteKeys = () => {
+    setKeysToDelete(parsedData.map(kv => kv.uniqueId));
+  };
+
+  const handleDeselectAllDeleteKeys = () => {
+    setKeysToDelete([]);
+  };
+
+  const applyDelete = () => {
+    if (!selectedCell || !parsedData) {
+      alert('请先选择单元格');
+      return;
+    }
+
+    const { columnName } = selectedCell;
+    const updatedData = [...data];
+    
+    updatedData.forEach(row => {
+      const cellContent = String(row[columnName] || '');
+      const { content, prefix, suffix } = extractContentWithPrefix(cellContent);
+      
+      if (!isJSONLFormat(content)) return;
+      
+      const parsed = parseJSONL(content);
+      if (!parsed || parsed.length === 0) return;
+      
+      let itemsToRemove = [];
+      
+      if (deleteMode === 'specific') {
+        itemsToRemove = parsed.filter(kv => keysToDelete.includes(kv.uniqueId));
+      } else if (deleteMode === 'keyKeyword') {
+        if (!deleteKeywordInput.trim()) return;
+        itemsToRemove = parsed.filter(kv => 
+          kv.key.toLowerCase().includes(deleteKeywordInput.toLowerCase())
+        );
+      } else if (deleteMode === 'valueKeyword') {
+        if (!deleteKeywordInput.trim()) return;
+        itemsToRemove = parsed.filter(kv => 
+          String(kv.value).toLowerCase().includes(deleteKeywordInput.toLowerCase())
+        );
+      }
+      
+      let newContent = content;
+      itemsToRemove.sort((a, b) => b.startIndex - a.startIndex).forEach(item => {
+        newContent = newContent.substring(0, item.startIndex) + 
+                    newContent.substring(item.endIndex);
+      });
+      
+      newContent = newContent.replace(/\n{2,}/g, '\n').trim();
+      
+      let result = newContent;
+      if (prefix) result = `${prefix}${result}`;
+      if (suffix) result = `${result}${suffix}`;
+      
+      row[columnName] = result;
+    });
+
+    onDataChange(updatedData);
+    
+    setSelectedCell(null);
+    setParsedData(null);
+    setDataType(null);
+    setKeysToDelete([]);
+    setDeleteKeywordInput('');
+    setDetectedPrefix('');
+    setDetectedSuffix('');
+  };
+
+  const previewDelete = () => {
+    if (!selectedCell || !parsedData) return '';
+    
+    const { content } = selectedCell;
+    const cellString = String(content || '');
+    const { content: extractedContent, prefix, suffix } = extractContentWithPrefix(cellString);
+    const parsed = parseJSONL(extractedContent);
+    
+    let itemsToRemove = [];
+    
+    if (deleteMode === 'specific') {
+      itemsToRemove = parsed.filter(kv => keysToDelete.includes(kv.uniqueId));
+    } else if (deleteMode === 'keyKeyword') {
+      if (!deleteKeywordInput.trim()) return cellString;
+      itemsToRemove = parsed.filter(kv => 
+        kv.key.toLowerCase().includes(deleteKeywordInput.toLowerCase())
+      );
+    } else if (deleteMode === 'valueKeyword') {
+      if (!deleteKeywordInput.trim()) return cellString;
+      itemsToRemove = parsed.filter(kv => 
+        String(kv.value).toLowerCase().includes(deleteKeywordInput.toLowerCase())
+      );
+    }
+    
+    let newContent = extractedContent;
+    itemsToRemove.sort((a, b) => b.startIndex - a.startIndex).forEach(item => {
+      newContent = newContent.substring(0, item.startIndex) + 
+                  newContent.substring(item.endIndex);
+    });
+    
+    newContent = newContent.replace(/\n{2,}/g, '\n').trim();
+    
+    let result = newContent;
+    if (prefix) result = `${prefix}${result}`;
+    if (suffix) result = `${result}${suffix}`;
+    
+    return result;
+  };
+
   const previewKeywordExtraction = () => {
     if (!selectedColumn || !keywordInput.trim()) return [];
     
@@ -295,7 +924,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     });
   };
 
-  // 预览键值对提取结果 - 支持分列模式和不写入键功能
   const previewKeyValueExtraction = () => {
     if (!selectedCell || selectedKeys.length === 0) return '';
     
@@ -305,7 +933,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     const keyValues = parseKeyValuePairs(cellContent);
     
     if (enableSeparateColumns) {
-      // 分列模式预览
       const previewColumns = selectedKeys.map(selectedKey => {
         const found = keyValues.find(kv => kv.key === selectedKey);
         const colName = columnPrefix.trim() ? `${columnPrefix.trim()}${selectedKey}` : selectedKey;
@@ -313,32 +940,25 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
         
         let value;
         if (excludeKeys) {
-          // 只写入值
           value = found.value;
         } else if (keepBraces) {
-          // 保留花括号格式
           value = `{${found.key}:${found.value}}`;
         } else {
-          // 键:值格式
           value = `${found.key}:${found.value}`;
         }
         return `${colName}: ${value}`;
       });
       return previewColumns.join('\n');
     } else {
-      // 合并模式预览
       const extractedValues = selectedKeys.map(selectedKey => {
         const found = keyValues.find(kv => kv.key === selectedKey);
         if (!found) return '';
         
         if (excludeKeys) {
-          // 只写入值
           return found.value;
         } else if (keepBraces) {
-          // 保留花括号格式
           return `{${found.key}:${found.value}}`;
         } else {
-          // 键:值格式
           return `${found.key}:${found.value}`;
         }
       }).filter(v => v).join(customSeparator);
@@ -359,7 +979,11 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
       </CardHeader>
       <CardContent className="p-6">
         <Tabs value={extractionType} onValueChange={setExtractionType}>
-          <TabsList className="grid w-full grid-cols-2 bg-gray-100">
+          <TabsList className="grid w-full grid-cols-3 bg-gray-100">
+            <TabsTrigger value="smart" className="flex items-center gap-2 data-[state=active]:bg-white data-[state=active]:text-gray-900">
+              <Sparkles className="h-4 w-4" />
+              智能处理
+            </TabsTrigger>
             <TabsTrigger value="keyvalue" className="flex items-center gap-2 data-[state=active]:bg-white data-[state=active]:text-gray-900">
               <Key className="h-4 w-4" />
               键值对解析
@@ -370,6 +994,489 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
             </TabsTrigger>
           </TabsList>
 
+          {/* 智能处理 */}
+          <TabsContent value="smart" className="space-y-6 mt-6">
+            <div>
+              <h3 className="text-lg font-semibold text-gray-900 mb-3">智能数据解析</h3>
+              <p className="text-sm text-gray-600 mb-4">
+                点击单元格自动识别 JSON 或 JSONL 格式数据，智能处理转义字符（包括 \n 和引号）并提取字段。支持自动识别和去除内容前缀、后缀，以及多个JSON块的智能分离处理
+              </p>
+
+              <div className="border border-gray-200 rounded-lg mb-4">
+                <div className="p-4 bg-gray-50 border-b border-gray-200">
+                  <h4 className="font-medium text-gray-900">点击单元格进行智能解析</h4>
+                  <p className="text-sm text-gray-500 mt-1">支持 JSON 和 JSONL 格式自动识别，自动清理引号和转义字符</p>
+                </div>
+                
+                <div className="relative">
+                  <div className="overflow-auto max-h-64">
+                    <div className="min-w-max">
+                      <table className="w-full border-collapse">
+                        <thead className="sticky top-0 z-10">
+                          <tr className="border-b border-gray-200 bg-gray-50">
+                            <th className="px-3 py-2 text-left text-sm font-semibold sticky left-0 bg-gray-50 z-20 border-r border-gray-200 min-w-[80px] shadow-sm text-gray-900">
+                              行号
+                            </th>
+                            {availableColumns.map(col => (
+                              <th key={col} className="px-3 py-2 text-left text-sm font-semibold min-w-[150px] max-w-[200px] border-r border-gray-200 bg-gray-50 text-gray-900">
+                                <div className="flex flex-col">
+                                  <span className="truncate font-semibold">{col}</span>
+                                  <span className="text-xs text-gray-500 font-normal">
+                                    列 {availableColumns.indexOf(col) + 1}
+                                  </span>
+                                </div>
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {displayData.map((row, index) => (
+                            <tr key={row.__rowIndex || index} className="border-b border-gray-100 hover:bg-gray-50">
+                              <td className="px-3 py-2 text-sm font-medium sticky left-0 bg-white z-10 border-r border-gray-200 shadow-sm text-gray-600">
+                                {(row.__rowIndex || 0) + 1}
+                              </td>
+                              {availableColumns.map(col => (
+                                <td
+                                  key={col}
+                                  className={`px-3 py-2 text-sm cursor-pointer hover:bg-blue-50 transition-colors border-r border-gray-200 min-w-[150px] max-w-[200px] ${
+                                    selectedCell?.rowIndex === (row.__rowIndex || index) && 
+                                    selectedCell?.columnName === col ? 'bg-blue-100' : ''
+                                  }`}
+                                  onClick={() => handleSmartCellSelect(row.__rowIndex || index, col)}
+                                >
+                                  <div className="truncate text-gray-900">
+                                    {row[col] ? String(row[col]).substring(0, 50) + (String(row[col]).length > 50 ? '...' : '') : ''}
+                                  </div>
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {selectedCell && (
+                <div className="space-y-4">
+                  {dataType && parsedData && parsedData.length > 0 ? (
+                    <>
+                      <div className={`p-4 rounded-lg border ${
+                        dataType === 'multipleJson'
+                          ? 'bg-gradient-to-r from-yellow-50 to-blue-50 border-yellow-200'
+                          : dataType === 'jsonl' 
+                          ? 'bg-gradient-to-r from-green-50 to-blue-50 border-green-200' 
+                          : 'bg-gradient-to-r from-purple-50 to-blue-50 border-purple-200'
+                      }`}>
+                        <h4 className={`font-medium mb-2 flex items-center gap-2 ${
+                          dataType === 'multipleJson'
+                            ? 'text-yellow-900'
+                            : dataType === 'jsonl' ? 'text-green-900' : 'text-purple-900'
+                        }`}>
+                          <Check className="h-4 w-4" />
+                          已识别: 第 {selectedCell.rowIndex + 1} 行，{selectedCell.columnName} 列
+                        </h4>
+                        <p className={`text-sm ${
+                          dataType === 'multipleJson'
+                            ? 'text-yellow-800'
+                            : dataType === 'jsonl' ? 'text-green-800' : 'text-purple-800'
+                        }`}>
+                          数据类型: <Badge variant="outline" className="ml-1 bg-white">
+                            {dataType === 'multipleJson' ? (
+                              <span className="flex items-center gap-1">
+                                <Layers className="h-3 w-3" />
+                                多个 JSON 块
+                              </span>
+                            ) : dataType === 'json' ? 'JSON 格式' : 'JSONL 格式'}
+                          </Badge>
+                        </p>
+                        {dataType === 'multipleJson' ? (
+                          <>
+                            <p className={`text-sm mt-1 text-yellow-800`}>
+                              识别到 {multipleJsonBlocks.length} 个独立的 JSON 块，共 {parsedData.length} 个字段
+                            </p>
+                            <div className="mt-3 space-y-2">
+                              {multipleJsonBlocks.map((block, index) => (
+                                <div key={index} className="p-2 rounded border bg-white border-yellow-300">
+                                  <p className="text-xs font-medium">JSON 块 {index + 1}:</p>
+                                  <p className="text-xs font-mono text-gray-600 truncate">
+                                    {block.content.substring(0, 100)}...
+                                  </p>
+                                </div>
+                              ))}
+                            </div>
+                          </>
+                        ) : (
+                          <p className={`text-sm mt-1 ${
+                            dataType === 'jsonl' ? 'text-green-800' : 'text-purple-800'
+                          }`}>
+                            解析到 {parsedData.length} 个字段，已自动清理引号和转义字符
+                          </p>
+                        )}
+                        {detectedPrefix && (
+                          <div className={`mt-2 p-2 rounded border ${
+                            dataType === 'multipleJson'
+                              ? 'bg-yellow-100 border-yellow-300'
+                              : dataType === 'jsonl' ? 'bg-green-100 border-green-300' : 'bg-purple-100 border-purple-300'
+                          }`}>
+                            <p className="text-xs font-medium mb-1">检测到内容前缀:</p>
+                            <p className="text-sm font-mono break-words">{detectedPrefix}</p>
+                          </div>
+                        )}
+                        {detectedSuffix && (
+                          <div className={`mt-2 p-2 rounded border ${
+                            dataType === 'multipleJson'
+                              ? 'bg-yellow-100 border-yellow-300'
+                              : dataType === 'jsonl' ? 'bg-green-100 border-green-300' : 'bg-purple-100 border-purple-300'
+                          }`}>
+                            <p className="text-xs font-medium mb-1">检测到内容后缀:</p>
+                            <p className="text-sm font-mono break-words">{detectedSuffix}</p>
+                          </div>
+                        )}
+                      </div>
+
+                      {dataType === 'multipleJson' ? (
+                        <div>
+                          <div className="flex items-center justify-between mb-3">
+                            <h4 className="font-medium text-gray-900">选择要提取的字段（按JSON块分组）:</h4>
+                            <div className="flex gap-2">
+                              <Button variant="outline" size="sm" onClick={handleSelectAllKeys} className="border-gray-300 text-gray-700">
+                                全选
+                              </Button>
+                              <Button variant="outline" size="sm" onClick={handleDeselectAllKeys} className="border-gray-300 text-gray-700">
+                                全不选
+                              </Button>
+                            </div>
+                          </div>
+                          
+                          {multipleJsonBlocks.map((block, blockIndex) => {
+                            const blockFields = parsedData.filter(f => f.blockIndex === blockIndex + 1);
+                            return (
+                              <div key={blockIndex} className="mb-6">
+                                <div className="flex items-center gap-2 mb-3 p-2 bg-yellow-50 rounded border border-yellow-200">
+                                  <Layers className="h-4 w-4 text-yellow-600" />
+                                  <span className="font-medium text-yellow-900">JSON 块 {blockIndex + 1}</span>
+                                  <Badge variant="outline" className="ml-auto">
+                                    {blockFields.length} 个字段
+                                  </Badge>
+                                </div>
+                                
+                                <div className="grid grid-cols-1 gap-3">
+                                  {blockFields.map((field) => (
+                                    <div key={field.blockId} className="flex items-start space-x-3 p-3 border border-gray-200 rounded-lg bg-white">
+                                      <Checkbox
+                                        id={`field-${field.blockId}`}
+                                        checked={selectedKeys.includes(field.blockId)}
+                                        onCheckedChange={(checked) => handleKeySelection(field.blockId, checked)}
+                                        className="mt-1"
+                                      />
+                                      <div className="flex-1 min-w-0 space-y-2">
+                                        <label htmlFor={`field-${field.blockId}`} className="cursor-pointer block">
+                                          <div className="font-medium text-sm text-gray-900">{field.key}</div>
+                                          <div className="text-xs text-gray-600 break-words whitespace-pre-wrap mt-1">
+                                            {String(field.value).substring(0, 200)}
+                                            {String(field.value).length > 200 ? '...' : ''}
+                                          </div>
+                                        </label>
+                                        {selectedKeys.includes(field.blockId) && (
+                                          <div className="pt-2">
+                                            <Label htmlFor={`custom-name-${field.blockId}`} className="text-xs text-gray-600">
+                                              自定义列名（留空使用 "Block{blockIndex + 1}_{field.key}"）
+                                            </Label>
+                                            <Input
+                                              id={`custom-name-${field.blockId}`}
+                                              value={customColumnNames[field.blockId] || ''}
+                                              onChange={(e) => handleCustomColumnNameChange(field.blockId, e.target.value)}
+                                              placeholder={`Block${blockIndex + 1}_${field.key}`}
+                                              className="mt-1 h-8 text-sm border-gray-300"
+                                            />
+                                          </div>
+                                        )}
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            );
+                          })}
+
+                          {selectedKeys.length > 0 && (
+                            <Button 
+                              onClick={applyMultipleJsonExtraction}
+                              className="w-full bg-yellow-500 hover:bg-yellow-600 text-white"
+                            >
+                              <Plus className="h-4 w-4 mr-2" />
+                              提取选中字段到新列 ({selectedKeys.length} 个)
+                            </Button>
+                          )}
+                        </div>
+                      ) : dataType === 'json' ? (
+                        <div>
+                          <div className="flex items-center justify-between mb-3">
+                            <h4 className="font-medium text-gray-900">选择要提取的字段:</h4>
+                            <div className="flex gap-2">
+                              <Button variant="outline" size="sm" onClick={handleSelectAllKeys} className="border-gray-300 text-gray-700">
+                                全选
+                              </Button>
+                              <Button variant="outline" size="sm" onClick={handleDeselectAllKeys} className="border-gray-300 text-gray-700">
+                                全不选
+                              </Button>
+                            </div>
+                          </div>
+                          
+                          <div className="grid grid-cols-1 gap-3 mb-4">
+                            {parsedData.map((kv, index) => (
+                              <div key={index} className="flex items-start space-x-3 p-3 border border-gray-200 rounded-lg bg-white">
+                                <Checkbox
+                                  id={`json-key-${index}`}
+                                  checked={selectedKeys.includes(kv.key)}
+                                  onCheckedChange={(checked) => handleKeySelection(kv.key, checked)}
+                                  className="mt-1"
+                                />
+                                <div className="flex-1 min-w-0 space-y-2">
+                                  <label htmlFor={`json-key-${index}`} className="cursor-pointer block">
+                                    <div className="font-medium text-sm text-gray-900">{kv.key}</div>
+                                    <div className="text-xs text-gray-600 break-words whitespace-pre-wrap mt-1">
+                                      {String(kv.value).substring(0, 200)}
+                                      {String(kv.value).length > 200 ? '...' : ''}
+                                    </div>
+                                  </label>
+                                  {selectedKeys.includes(kv.key) && (
+                                    <div className="pt-2">
+                                      <Label htmlFor={`custom-name-${index}`} className="text-xs text-gray-600">
+                                        自定义列名（留空使用字段名）
+                                      </Label>
+                                      <Input
+                                        id={`custom-name-${index}`}
+                                        value={customColumnNames[kv.key] || ''}
+                                        onChange={(e) => handleCustomColumnNameChange(kv.key, e.target.value)}
+                                        placeholder={kv.key}
+                                        className="mt-1 h-8 text-sm border-gray-300"
+                                      />
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+
+                          {selectedKeys.length > 0 && (
+                            <Button 
+                              onClick={applyJSONExtraction}
+                              className="w-full bg-purple-600 hover:bg-purple-700 text-white"
+                            >
+                              <Plus className="h-4 w-4 mr-2" />
+                              提取选中字段到新列 ({selectedKeys.length} 个)
+                            </Button>
+                          )}
+                        </div>
+                      ) : (
+                        <Tabs defaultValue="extract" className="w-full">
+                          <TabsList className="grid w-full grid-cols-2 bg-gray-100">
+                            <TabsTrigger value="extract" className="flex items-center gap-2">
+                              <Plus className="h-4 w-4" />
+                              提取键值对
+                            </TabsTrigger>
+                            <TabsTrigger value="delete" className="flex items-center gap-2">
+                              <Trash2 className="h-4 w-4" />
+                              删除键值对
+                            </TabsTrigger>
+                          </TabsList>
+
+                          <TabsContent value="extract" className="space-y-4 mt-4">
+                            <div className="flex items-center justify-between mb-3">
+                              <h4 className="font-medium text-gray-900">选择要提取的键值对:</h4>
+                              <div className="flex gap-2">
+                                <Button variant="outline" size="sm" onClick={handleSelectAllKeys} className="border-gray-300 text-gray-700">
+                                  全选
+                                </Button>
+                                <Button variant="outline" size="sm" onClick={handleDeselectAllKeys} className="border-gray-300 text-gray-700">
+                                  全不选
+                                </Button>
+                              </div>
+                            </div>
+                            
+                            <div className="grid grid-cols-1 gap-3 mb-4">
+                              {parsedData.map((kv) => (
+                                <div key={kv.uniqueId} className="flex items-start space-x-3 p-3 border border-gray-200 rounded-lg bg-white">
+                                  <Checkbox
+                                    id={`jsonl-key-${kv.uniqueId}`}
+                                    checked={selectedKeys.includes(kv.uniqueId)}
+                                    onCheckedChange={(checked) => handleKeySelection(kv.uniqueId, checked)}
+                                    className="mt-1"
+                                  />
+                                  <div className="flex-1 min-w-0 space-y-2">
+                                    <label htmlFor={`jsonl-key-${kv.uniqueId}`} className="cursor-pointer block">
+                                      <div className="flex items-center gap-2">
+                                        <span className="font-medium text-sm text-gray-900">{kv.key}</span>
+                                        {kv.occurrence > 1 && (
+                                          <Badge variant="outline" className="text-xs">
+                                            第 {kv.occurrence} 个
+                                          </Badge>
+                                        )}
+                                      </div>
+                                      <div className="text-xs text-gray-600 break-words whitespace-pre-wrap mt-1">
+                                        {String(kv.value).substring(0, 200)}
+                                        {String(kv.value).length > 200 ? '...' : ''}
+                                      </div>
+                                    </label>
+                                    {selectedKeys.includes(kv.uniqueId) && (
+                                      <div className="pt-2">
+                                        <Label htmlFor={`custom-name-${kv.uniqueId}`} className="text-xs text-gray-600">
+                                          自定义列名（留空使用键名）
+                                        </Label>
+                                        <Input
+                                          id={`custom-name-${kv.uniqueId}`}
+                                          value={customColumnNames[kv.uniqueId] || ''}
+                                          onChange={(e) => handleCustomColumnNameChange(kv.uniqueId, e.target.value)}
+                                          placeholder={kv.key}
+                                          className="mt-1 h-8 text-sm border-gray-300"
+                                        />
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+
+                            {selectedKeys.length > 0 && (
+                              <Button 
+                                onClick={applyJSONLExtraction}
+                                className="w-full bg-green-600 hover:bg-green-700 text-white"
+                              >
+                                <Plus className="h-4 w-4 mr-2" />
+                                分别提取选中键值对到新列 ({selectedKeys.length} 个)
+                              </Button>
+                            )}
+                          </TabsContent>
+
+                          <TabsContent value="delete" className="space-y-4 mt-4">
+                            <div className="space-y-4">
+                              <div className="grid grid-cols-3 gap-2">
+                                <Button
+                                  variant={deleteMode === 'specific' ? 'default' : 'outline'}
+                                  size="sm"
+                                  onClick={() => setDeleteMode('specific')}
+                                  className={deleteMode === 'specific' ? 'bg-gray-900' : 'border-gray-300 text-gray-700'}
+                                >
+                                  指定删除
+                                </Button>
+                                <Button
+                                  variant={deleteMode === 'keyKeyword' ? 'default' : 'outline'}
+                                  size="sm"
+                                  onClick={() => setDeleteMode('keyKeyword')}
+                                  className={deleteMode === 'keyKeyword' ? 'bg-gray-900' : 'border-gray-300 text-gray-700'}
+                                >
+                                  键关键词
+                                </Button>
+                                <Button
+                                  variant={deleteMode === 'valueKeyword' ? 'default' : 'outline'}
+                                  size="sm"
+                                  onClick={() => setDeleteMode('valueKeyword')}
+                                  className={deleteMode === 'valueKeyword' ? 'bg-gray-900' : 'border-gray-300 text-gray-700'}
+                                >
+                                  值关键词
+                                </Button>
+                              </div>
+
+                              {deleteMode === 'specific' && (
+                                <div>
+                                  <div className="flex items-center justify-between mb-3">
+                                    <h4 className="font-medium text-gray-900">选择要删除的键值对:</h4>
+                                    <div className="flex gap-2">
+                                      <Button variant="outline" size="sm" onClick={handleSelectAllDeleteKeys} className="border-gray-300 text-gray-700">
+                                        全选
+                                      </Button>
+                                      <Button variant="outline" size="sm" onClick={handleDeselectAllDeleteKeys} className="border-gray-300 text-gray-700">
+                                        全不选
+                                      </Button>
+                                    </div>
+                                  </div>
+                                  
+                                  <div className="grid grid-cols-1 gap-2 mb-4">
+                                    {parsedData.map((kv) => (
+                                      <div key={kv.uniqueId} className="flex items-center space-x-2 p-2 border border-gray-200 rounded bg-white">
+                                        <Checkbox
+                                          id={`delete-${kv.uniqueId}`}
+                                          checked={keysToDelete.includes(kv.uniqueId)}
+                                          onCheckedChange={(checked) => handleDeleteKeySelection(kv.uniqueId, checked)}
+                                        />
+                                        <label htmlFor={`delete-${kv.uniqueId}`} className="flex-1 cursor-pointer text-sm">
+                                          <span className="font-medium text-gray-900">{kv.key}</span>
+                                          {kv.occurrence > 1 && (
+                                            <Badge variant="outline" className="ml-2 text-xs">
+                                              第 {kv.occurrence} 个
+                                            </Badge>
+                                          )}
+                                          <span className="text-gray-600 ml-2">: {String(kv.value).substring(0, 50)}</span>
+                                        </label>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
+                              {(deleteMode === 'keyKeyword' || deleteMode === 'valueKeyword') && (
+                                <div>
+                                  <Label htmlFor="delete-keyword-input" className="text-sm font-medium text-gray-900">
+                                    {deleteMode === 'keyKeyword' ? '键关键词' : '值关键词'}
+                                  </Label>
+                                  <Input
+                                    id="delete-keyword-input"
+                                    value={deleteKeywordInput}
+                                    onChange={(e) => setDeleteKeywordInput(e.target.value)}
+                                    placeholder={`输入${deleteMode === 'keyKeyword' ? '键' : '值'}关键词进行匹配删除`}
+                                    className="mt-1 border-gray-300"
+                                  />
+                                </div>
+                              )}
+
+                              {(keysToDelete.length > 0 || deleteKeywordInput.trim()) && (
+                                <div className="space-y-2">
+                                  <Label className="text-sm font-medium text-gray-900">预览删除后效果:</Label>
+                                  <div className="p-3 bg-gray-50 border border-gray-200 rounded text-sm font-mono whitespace-pre-wrap max-h-40 overflow-y-auto">
+                                    {previewDelete() || '空'}
+                                  </div>
+                                </div>
+                              )}
+
+                              <Button 
+                                onClick={applyDelete}
+                                disabled={
+                                  (deleteMode === 'specific' && keysToDelete.length === 0) ||
+                                  ((deleteMode === 'keyKeyword' || deleteMode === 'valueKeyword') && !deleteKeywordInput.trim())
+                                }
+                                variant="destructive"
+                                className="w-full"
+                              >
+                                <Trash2 className="h-4 w-4 mr-2" />
+                                应用删除到整列
+                              </Button>
+                            </div>
+                          </TabsContent>
+                        </Tabs>
+                      )}
+                    </>
+                  ) : selectedCell && (
+                    <Alert variant="destructive" className="border-yellow-200 bg-yellow-50">
+                      <AlertCircle className="h-4 w-4 text-yellow-600" />
+                      <AlertDescription className="text-yellow-800">
+                        无法识别此单元格的数据格式。支持的格式：
+                        <ul className="list-disc list-inside mt-2 space-y-1">
+                          <li>JSON 格式：标准的 JSON 对象或数组（可含前后缀文本）</li>
+                          <li>JSONL 格式：每行一个 JSON 对象，如 {'{'}key:value{'}'}\n{'{'}key2:value2{'}'}</li>
+                          <li>多JSON块：多个完整JSON对象被其他文本分隔</li>
+                          <li>示例："前缀: {'{'}key:value{'}'} 分隔符 {'{'}key2:value2{'}'} 后缀"</li>
+                        </ul>
+                      </AlertDescription>
+                    </Alert>
+                  )}
+                </div>
+              )}
+            </div>
+          </TabsContent>
+
           {/* 键值对解析 */}
           <TabsContent value="keyvalue" className="space-y-6 mt-6">
             <div>
@@ -378,18 +1485,14 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                 选择包含 {'{键:值}'} 格式数据的单元格，系统将自动解析并让您选择要提取的键值对。支持嵌套花括号的正确解析。
               </p>
 
-              {/* 数据表格 - 用于选择单元格，优化横向滚动 */}
               <div className="border border-gray-200 rounded-lg mb-4">
                 <div className="p-4 bg-gray-50 border-b border-gray-200">
                   <h4 className="font-medium text-gray-900">点击单元格进行键值对解析</h4>
-                  <p className="text-sm text-gray-500 mt-1">表格支持左右滑动查看所有列，可以拖动横向滚动条</p>
+                  <p className="text-sm text-gray-500 mt-1">表格支持左右滑动查看所有列</p>
                 </div>
                 
-                {/* 优化的滚动容器 */}
                 <div className="relative">
-                  {/* 外层容器 - 控制高度和显示滚动条 */}
-                  <div className="overflow-auto max-h-64" style={{ scrollbarWidth: 'thin' }}>
-                    {/* 内层容器 - 确保最小宽度 */}
+                  <div className="overflow-auto max-h-64">
                     <div className="min-w-max">
                       <table className="w-full border-collapse">
                         <thead className="sticky top-0 z-10">
@@ -435,17 +1538,9 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                       </table>
                     </div>
                   </div>
-                  
-                  {/* 滚动提示 */}
-                  {availableColumns.length > 3 && (
-                    <div className="absolute bottom-2 right-2 bg-black/70 text-white text-xs px-2 py-1 rounded pointer-events-none">
-                      ← → 滚动查看更多列
-                    </div>
-                  )}
                 </div>
               </div>
 
-              {/* 解析结果 */}
               {selectedCell && (
                 <div className="space-y-4">
                   <div className="p-4 bg-gray-50 rounded-lg border border-gray-200">
@@ -490,7 +1585,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
 
                       {selectedKeys.length > 0 && (
                         <div className="space-y-4">
-                          {/* 提取模式选择 */}
                           <div className="p-4 bg-gray-50 border border-gray-200 rounded-lg space-y-4">
                             <div className="flex items-center justify-between">
                               <h5 className="font-medium text-sm text-gray-900">提取模式设置</h5>
@@ -523,7 +1617,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                               </div>
                             </div>
 
-                            {/* 列名设置 */}
                             {enableSeparateColumns ? (
                               <div className="space-y-2">
                                 <Label htmlFor="column-prefix" className="text-sm text-gray-700">
@@ -536,12 +1629,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                                   placeholder="输入列名前缀，留空则直接使用键名"
                                   className="flex-1 border-gray-300"
                                 />
-                                <p className="text-xs text-gray-500">
-                                  {columnPrefix.trim() 
-                                    ? `将为每个键创建列：${columnPrefix.trim()}键名`
-                                    : '将直接使用键名作为列名'
-                                  }
-                                </p>
                               </div>
                             ) : (
                               <div className="space-y-2">
@@ -558,7 +1645,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                               </div>
                             )}
                             
-                            {/* 格式选项 */}
                             <div className="space-y-3">
                               <div className="flex items-center space-x-2">
                                 <Checkbox
@@ -581,17 +1667,8 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                                   单元格中不写入键
                                 </label>
                               </div>
-                              
-                              <div className="text-xs text-gray-500 bg-white p-2 rounded border">
-                                <p><strong>格式说明：</strong></p>
-                                <p>• 默认格式：键:值</p>
-                                <p>• 保留花括号：{'{键:值}'}</p>
-                                <p>• 不写入键：值（仅写入值部分）</p>
-                                <p>注意：不写入键选项优先级最高，勾选后将忽略花括号选项</p>
-                              </div>
                             </div>
                             
-                            {/* 分隔符设置 - 仅在合并模式下显示 */}
                             {!enableSeparateColumns && (
                               <div className="space-y-2">
                                 <Label htmlFor="separator" className="text-sm text-gray-700">
@@ -614,13 +1691,9 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                                     换行
                                   </Button>
                                 </div>
-                                <p className="text-xs text-gray-500">
-                                  支持输入 \n 表示换行符，或点击"换行"按钮快速设置
-                                </p>
                               </div>
                             )}
                             
-                            {/* 预览效果 */}
                             {selectedKeys.length > 0 && (
                               <div className="space-y-2">
                                 <Label className="text-sm text-gray-700">预览效果:</Label>
@@ -690,16 +1763,12 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                     id="keywords"
                     value={keywordInput}
                     onChange={(e) => setKeywordInput(e.target.value)}
-                    placeholder="输入关键词，用逗号分隔，支持精确空格匹配"
+                    placeholder="输入关键词，用逗号分隔"
                     className="border-gray-300"
                   />
-                  <p className="text-xs text-gray-500 mt-1">
-                    例如：商家 ,订单号,状态（支持精确匹配包含空格的关键词，不会自动去除空格）
-                  </p>
                 </div>
               </div>
 
-              {/* 预览结果 */}
               {selectedColumn && keywordInput && (
                 <div className="space-y-4">
                   <div>
@@ -715,8 +1784,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                               <div className="text-xs font-medium text-gray-500 mb-1">原始内容:</div>
                               <div className="text-sm bg-gray-50 border border-gray-200 p-2 rounded max-h-20 overflow-y-auto">
                                 <div className="whitespace-pre-wrap">
-                                  {preview.original ? String(preview.original).substring(0, 200) + 
-                                    (String(preview.original).length > 200 ? '...' : '') : '空'}
+                                  {preview.original ? String(preview.original).substring(0, 200) : '空'}
                                 </div>
                               </div>
                             </div>

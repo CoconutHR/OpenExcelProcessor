@@ -17,13 +17,12 @@ const Index = () => {
     setExcelData(data);
     setFileName(name);
     if (data && data.length > 0) {
-      // 计算实际的列数（排除 __rowIndex）
       const actualColumns = Object.keys(data[0]).filter(key => key !== '__rowIndex').length;
       setSelectedRange({
         startRow: 0,
         endRow: Math.min(data.length - 1, 9),
         startCol: 0,
-        endCol: Math.max(0, actualColumns - 1) // 确保结束列不会小于0，且不超过实际列数
+        endCol: Math.max(0, actualColumns - 1)
       });
     }
   }, []);
@@ -39,7 +38,7 @@ const Index = () => {
   return (
     <div className="min-h-screen">
       <div className="max-w-7xl mx-auto px-6 py-8">
-        {/* 头部标题 - 添加纯色背景 */}
+        {/* 头部标题 */}
         <div className="mb-8 card-solid-bg rounded-lg p-6 shadow-sm border border-gray-200">
           <div className="flex items-center mb-4">
             <div className="w-12 h-12 bg-gray-900 rounded-lg flex items-center justify-center mr-4">
@@ -48,7 +47,7 @@ const Index = () => {
             <div>
               <h1 className="text-3xl font-semibold text-gray-900">Excel数据解析处理器</h1>
               <p className="text-gray-600 mt-1">
-                高效的数据处理工具，支持在线编辑、筛选、范围选择和数据提取
+                高效的数据处理工具，支持在线编辑、筛选、范围选择和智能数据提取
               </p>
             </div>
           </div>
@@ -89,7 +88,7 @@ const Index = () => {
                 <CardTitle className="text-lg text-gray-900">智能提取</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-gray-600 text-sm">键值对解析和关键字提取，智能分析数据内容</p>
+                <p className="text-gray-600 text-sm">智能识别 JSON/JSONL 格式，自动解析键值对</p>
               </CardContent>
             </Card>
           </div>
@@ -101,7 +100,7 @@ const Index = () => {
             <Card 
               className="card-solid-bg"
               style={{
-                border: '1px dashed rgb(229, 231, 235)', // border-gray-200
+                border: '1px dashed rgb(229, 231, 235)',
                 borderRadius: '0.5rem'
               }}
             >
@@ -148,7 +147,7 @@ const Index = () => {
                 </CardContent>
               </Card>
 
-              {/* 数据提取区域 */}
+              {/* 数据处理工具区域 */}
               <div className="card-solid-bg rounded-lg">
                 <DataExtractor 
                   data={excelData}
@@ -160,7 +159,7 @@ const Index = () => {
           )}
         </div>
 
-        {/* 底部信息 - 添加纯色背景 */}
+        {/* 底部信息 */}
         <div className="text-center mt-12 text-gray-500 text-sm card-solid-bg rounded-lg p-4 border border-gray-200">
           <p>支持的文件格式: .xlsx, .xls | 最大文件大小: 100MB | 单击单元格查看详情，在预览窗口双击编辑</p>
         </div>
