@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { SelectItem, Select, SelectContent, SelectValue, SelectTrigger } from '@/components/ui/select';
-import { Sparkles, Check, Columns, FileText, ArrowRight, Trash2, Copy, Search, X, AlertCircle, Plus, Download, Key, Settings } from 'lucide-react';
+import { Sparkles, Check, Columns, FileText, ArrowRight, Trash2, Copy, Search, X, AlertCircle, Plus, Download, Layers, Key, Settings } from 'lucide-react';
 import { AlertDescription, Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 const DataExtractor = ({ data, onDataChange, selectedRange }) => {
@@ -35,6 +35,8 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
   const [keysToDelete, setKeysToDelete] = useState([]);
   const [deleteKeywordInput, setDeleteKeywordInput] = useState('');
   const [detectedPrefix, setDetectedPrefix] = useState('');
+  const [detectedSuffix, setDetectedSuffix] = useState('');
+  const [multipleJsonBlocks, setMultipleJsonBlocks] = useState([]);
 
   const availableColumns = useMemo(() => {
     if (!data || data.length === 0) return [];
@@ -47,24 +49,114 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     return data.slice(startRow, endRow + 1);
   }, [data, selectedRange]);
 
-  // 智能提取 JSON/JSONL 内容并返回前缀
+  // 增强的JSON提取功能 - 支持前缀、后缀和多个JSON块
+  const extractJsonBlocks = (text) => {
+    if (!text) return { blocks: [], prefix: '', suffix: '', separators: [] };
+    
+    const str = String(text).trim();
+    const blocks = [];
+    const separators = [];
+    let currentIndex = 0;
+    let prefix = '';
+    let suffix = '';
+    
+    // 查找所有完整的JSON对象
+    while (currentIndex < str.length) {
+      const openBraceIndex = str.indexOf('{', currentIndex);
+      
+      if (openBraceIndex === -1) {
+        // 没有找到更多的JSON对象
+        if (blocks.length > 0) {
+          // 如果已经找到了JSON块，剩余部分是后缀
+          suffix = str.substring(currentIndex).trim();
+        }
+        break;
+      }
+      
+      // 如果是第一个JSON块，前面的内容是前缀
+      if (blocks.length === 0 && openBraceIndex > 0) {
+        prefix = str.substring(0, openBraceIndex).trim();
+      }
+      
+      // 如果不是第一个JSON块，记录分隔符
+      if (blocks.length > 0 && openBraceIndex > currentIndex) {
+        const separator = str.substring(currentIndex, openBraceIndex).trim();
+        if (separator) {
+          separators.push(separator);
+        }
+      }
+      
+      // 查找匹配的闭合括号
+      let braceCount = 0;
+      let jsonEndIndex = -1;
+      
+      for (let i = openBraceIndex; i < str.length; i++) {
+        if (str[i] === '{') braceCount++;
+        if (str[i] === '}') {
+          braceCount--;
+          if (braceCount === 0) {
+            jsonEndIndex = i;
+            break;
+          }
+        }
+      }
+      
+      if (jsonEndIndex !== -1) {
+        const jsonStr = str.substring(openBraceIndex, jsonEndIndex + 1);
+        
+        // 尝试解析JSON
+        try {
+          const parsed = JSON.parse(jsonStr);
+          if (typeof parsed === 'object' && parsed !== null) {
+            blocks.push({
+              content: jsonStr,
+              parsed: parsed,
+              startIndex: openBraceIndex,
+              endIndex: jsonEndIndex + 1
+            });
+          }
+        } catch (e) {
+          // 如果不是有效的JSON，跳过
+        }
+        
+        currentIndex = jsonEndIndex + 1;
+      } else {
+        // 没有找到匹配的闭合括号
+        currentIndex = openBraceIndex + 1;
+      }
+    }
+    
+    return { blocks, prefix, suffix, separators };
+  };
+
+  // 智能提取 JSON/JSONL 内容
   const extractContentWithPrefix = (text) => {
-    if (!text) return { content: '', prefix: '' };
+    if (!text) return { content: '', prefix: '', suffix: '' };
     
     const str = String(text).trim();
     
     // 尝试找到 JSON 对象的起始位置
     const jsonStartIndex = str.indexOf('{');
+    const jsonEndIndex = str.lastIndexOf('}');
     
-    if (jsonStartIndex > 0) {
-      // 存在前缀内容
+    if (jsonStartIndex > 0 && jsonEndIndex > jsonStartIndex) {
+      // 存在前缀和/或后缀
       const prefix = str.substring(0, jsonStartIndex).trim();
-      const content = str.substring(jsonStartIndex);
-      return { content, prefix };
+      const content = str.substring(jsonStartIndex, jsonEndIndex + 1);
+      const suffix = str.substring(jsonEndIndex + 1).trim();
+      return { content, prefix, suffix };
+    } else if (jsonStartIndex === 0 && jsonEndIndex === str.length - 1) {
+      // 纯JSON，无前后缀
+      return { content: str, prefix: '', suffix: '' };
+    } else if (jsonStartIndex === 0 && jsonEndIndex < str.length - 1) {
+      // 只有后缀
+      const content = str.substring(jsonStartIndex, jsonEndIndex + 1);
+      const suffix = str.substring(jsonEndIndex + 1).trim();
+      return { content, prefix: '', suffix };
     }
     
-    // 没有前缀
-    return { content: str, prefix: '' };
+    // 没有前后缀
+    return { content: str, prefix: '', suffix: '' };
   };
 
   const parseKeyValuePairs = (content) => {
@@ -287,17 +379,53 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     const cellContent = data[rowIndex][columnName];
     const cellString = String(cellContent || '');
     
-    // 提取内容和前缀
-    const { content, prefix } = extractContentWithPrefix(cellString);
+    // 首先检查是否有多个JSON块
+    const { blocks, prefix, suffix, separators } = extractJsonBlocks(cellString);
     
-    // 尝试解析 JSON
+    if (blocks.length > 1) {
+      // 识别到多个JSON块
+      const allFields = [];
+      blocks.forEach((block, blockIndex) => {
+        const parsed = parseJSON(block.content);
+        if (parsed && parsed.length > 0) {
+          parsed.forEach(field => {
+            allFields.push({
+              ...field,
+              blockIndex: blockIndex + 1,
+              blockId: `block${blockIndex + 1}_${field.key}`
+            });
+          });
+        }
+      });
+      
+      if (allFields.length > 0) {
+        setDataType('multipleJson');
+        setParsedData(allFields);
+        setMultipleJsonBlocks(blocks);
+        setSelectedCell({ rowIndex, columnName, content: cellContent });
+        setDetectedPrefix(prefix);
+        setDetectedSuffix(suffix);
+        setSelectedKeys([]);
+        setCustomColumnNames({});
+        setKeysToDelete([]);
+        setDeleteKeywordInput('');
+        return;
+      }
+    }
+    
+    // 提取内容和前后缀
+    const { content, prefix: singlePrefix, suffix: singleSuffix } = extractContentWithPrefix(cellString);
+    
+    // 尝试解析单个JSON
     if (isValidJSON(content)) {
       const parsed = parseJSON(content);
       if (parsed && parsed.length > 0) {
         setDataType('json');
         setParsedData(parsed);
+        setMultipleJsonBlocks([]);
         setSelectedCell({ rowIndex, columnName, content: cellContent });
-        setDetectedPrefix(prefix);
+        setDetectedPrefix(singlePrefix);
+        setDetectedSuffix(singleSuffix);
         setSelectedKeys([]);
         setCustomColumnNames({});
         setKeysToDelete([]);
@@ -312,8 +440,10 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
       if (parsed.length > 0) {
         setDataType('jsonl');
         setParsedData(parsed);
+        setMultipleJsonBlocks([]);
         setSelectedCell({ rowIndex, columnName, content: cellContent });
-        setDetectedPrefix(prefix);
+        setDetectedPrefix(singlePrefix);
+        setDetectedSuffix(singleSuffix);
         setSelectedKeys([]);
         setCustomColumnNames({});
         setKeysToDelete([]);
@@ -324,8 +454,10 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     
     setDataType(null);
     setParsedData(null);
+    setMultipleJsonBlocks([]);
     setSelectedCell({ rowIndex, columnName, content: cellContent });
     setDetectedPrefix('');
+    setDetectedSuffix('');
   };
 
   const handleKeySelection = (key, checked) => {
@@ -349,6 +481,8 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
         setSelectedKeys(parsedData.map(kv => kv.key));
       } else if (dataType === 'jsonl') {
         setSelectedKeys(parsedData.map(kv => kv.uniqueId));
+      } else if (dataType === 'multipleJson') {
+        setSelectedKeys(parsedData.map(kv => kv.blockId));
       }
     } else {
       const allKeys = extractedKeyValues.map(kv => kv.key);
@@ -508,6 +642,55 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     setSelectedKeys([]);
     setCustomColumnNames({});
     setDetectedPrefix('');
+    setDetectedSuffix('');
+    setMultipleJsonBlocks([]);
+  };
+
+  const applyMultipleJsonExtraction = () => {
+    if (!selectedCell || selectedKeys.length === 0 || !parsedData) {
+      alert('请选择要提取的字段');
+      return;
+    }
+
+    const { columnName } = selectedCell;
+    const updatedData = [...data];
+    
+    selectedKeys.forEach(selectedBlockId => {
+      const fieldData = parsedData.find(kv => kv.blockId === selectedBlockId);
+      if (!fieldData) return;
+      
+      const newColumnName = customColumnNames[selectedBlockId]?.trim() || 
+                           `Block${fieldData.blockIndex}_${fieldData.key}`;
+      
+      updatedData.forEach(row => {
+        const cellContent = String(row[columnName] || '');
+        const { blocks } = extractJsonBlocks(cellContent);
+        
+        if (blocks.length > fieldData.blockIndex - 1) {
+          const targetBlock = blocks[fieldData.blockIndex - 1];
+          const parsed = parseJSON(targetBlock.content);
+          if (parsed) {
+            const found = parsed.find(kv => kv.key === fieldData.key);
+            row[newColumnName] = found ? found.value : '';
+          } else {
+            row[newColumnName] = '';
+          }
+        } else {
+          row[newColumnName] = '';
+        }
+      });
+    });
+
+    onDataChange(updatedData);
+    
+    setSelectedCell(null);
+    setParsedData(null);
+    setDataType(null);
+    setSelectedKeys([]);
+    setCustomColumnNames({});
+    setDetectedPrefix('');
+    setDetectedSuffix('');
+    setMultipleJsonBlocks([]);
   };
 
   const applyJSONLExtraction = () => {
@@ -563,6 +746,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     setSelectedKeys([]);
     setCustomColumnNames({});
     setDetectedPrefix('');
+    setDetectedSuffix('');
   };
 
   const handleDeleteKeySelection = (uniqueId, checked) => {
@@ -592,7 +776,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     
     updatedData.forEach(row => {
       const cellContent = String(row[columnName] || '');
-      const { content, prefix } = extractContentWithPrefix(cellContent);
+      const { content, prefix, suffix } = extractContentWithPrefix(cellContent);
       
       if (!isJSONLFormat(content)) return;
       
@@ -623,8 +807,12 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
       
       newContent = newContent.replace(/\n{2,}/g, '\n').trim();
       
-      // 如果有前缀，保留前缀
-      row[columnName] = prefix ? `${prefix}${newContent}` : newContent;
+      // 保留前缀和后缀
+      let result = newContent;
+      if (prefix) result = `${prefix}${result}`;
+      if (suffix) result = `${result}${suffix}`;
+      
+      row[columnName] = result;
     });
 
     onDataChange(updatedData);
@@ -635,6 +823,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     setKeysToDelete([]);
     setDeleteKeywordInput('');
     setDetectedPrefix('');
+    setDetectedSuffix('');
   };
 
   const previewDelete = () => {
@@ -642,7 +831,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     
     const { content } = selectedCell;
     const cellString = String(content || '');
-    const { content: extractedContent, prefix } = extractContentWithPrefix(cellString);
+    const { content: extractedContent, prefix, suffix } = extractContentWithPrefix(cellString);
     const parsed = parseJSONL(extractedContent);
     
     let itemsToRemove = [];
@@ -669,8 +858,12 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     
     newContent = newContent.replace(/\n{2,}/g, '\n').trim();
     
-    // 如果有前缀，保留前缀
-    return prefix ? `${prefix}${newContent}` : newContent;
+    // 保留前缀和后缀
+    let result = newContent;
+    if (prefix) result = `${prefix}${result}`;
+    if (suffix) result = `${result}${suffix}`;
+    
+    return result;
   };
 
   const previewKeywordExtraction = () => {
@@ -762,13 +955,13 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
             <div>
               <h3 className="text-lg font-semibold text-gray-900 mb-3">智能数据解析</h3>
               <p className="text-sm text-gray-600 mb-4">
-                点击单元格自动识别 JSON 或 JSONL 格式数据，智能处理转义字符并提取字段。支持自动识别和去除内容前缀（如"信号:"等提示文本）
+                点击单元格自动识别 JSON 或 JSONL 格式数据，智能处理转义字符并提取字段。支持自动识别和去除内容前缀、后缀，以及多个JSON块的智能分离处理
               </p>
 
               <div className="border border-gray-200 rounded-lg mb-4">
                 <div className="p-4 bg-gray-50 border-b border-gray-200">
                   <h4 className="font-medium text-gray-900">点击单元格进行智能解析</h4>
-                  <p className="text-sm text-gray-500 mt-1">支持 JSON 和 JSONL 格式自动识别，自动处理前缀内容</p>
+                  <p className="text-sm text-gray-500 mt-1">支持 JSON 和 JSONL 格式自动识别，自动处理前后缀及多JSON块分离</p>
                 </div>
                 
                 <div className="relative">
@@ -826,40 +1019,156 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                   {dataType && parsedData && parsedData.length > 0 ? (
                     <>
                       <div className={`p-4 rounded-lg border ${
-                        dataType === 'jsonl' 
+                        dataType === 'multipleJson'
+                          ? 'bg-gradient-to-r from-yellow-50 to-blue-50 border-yellow-200'
+                          : dataType === 'jsonl' 
                           ? 'bg-gradient-to-r from-green-50 to-blue-50 border-green-200' 
                           : 'bg-gradient-to-r from-purple-50 to-blue-50 border-purple-200'
                       }`}>
                         <h4 className={`font-medium mb-2 flex items-center gap-2 ${
-                          dataType === 'jsonl' ? 'text-green-900' : 'text-purple-900'
+                          dataType === 'multipleJson'
+                            ? 'text-yellow-900'
+                            : dataType === 'jsonl' ? 'text-green-900' : 'text-purple-900'
                         }`}>
                           <Check className="h-4 w-4" />
                           已识别: 第 {selectedCell.rowIndex + 1} 行，{selectedCell.columnName} 列
                         </h4>
                         <p className={`text-sm ${
-                          dataType === 'jsonl' ? 'text-green-800' : 'text-purple-800'
+                          dataType === 'multipleJson'
+                            ? 'text-yellow-800'
+                            : dataType === 'jsonl' ? 'text-green-800' : 'text-purple-800'
                         }`}>
                           数据类型: <Badge variant="outline" className="ml-1 bg-white">
-                            {dataType === 'json' ? 'JSON 格式' : 'JSONL 格式'}
+                            {dataType === 'multipleJson' ? (
+                              <span className="flex items-center gap-1">
+                                <Layers className="h-3 w-3" />
+                                多个 JSON 块
+                              </span>
+                            ) : dataType === 'json' ? 'JSON 格式' : 'JSONL 格式'}
                           </Badge>
                         </p>
-                        <p className={`text-sm mt-1 ${
-                          dataType === 'jsonl' ? 'text-green-800' : 'text-purple-800'
-                        }`}>
-                          解析到 {parsedData.length} 个字段
-                        </p>
+                        {dataType === 'multipleJson' ? (
+                          <>
+                            <p className={`text-sm mt-1 text-yellow-800`}>
+                              识别到 {multipleJsonBlocks.length} 个独立的 JSON 块，共 {parsedData.length} 个字段
+                            </p>
+                            <div className="mt-3 space-y-2">
+                              {multipleJsonBlocks.map((block, index) => (
+                                <div key={index} className="p-2 rounded border bg-white border-yellow-300">
+                                  <p className="text-xs font-medium">JSON 块 {index + 1}:</p>
+                                  <p className="text-xs font-mono text-gray-600 truncate">
+                                    {block.content.substring(0, 100)}...
+                                  </p>
+                                </div>
+                              ))}
+                            </div>
+                          </>
+                        ) : (
+                          <p className={`text-sm mt-1 ${
+                            dataType === 'jsonl' ? 'text-green-800' : 'text-purple-800'
+                          }`}>
+                            解析到 {parsedData.length} 个字段
+                          </p>
+                        )}
                         {detectedPrefix && (
                           <div className={`mt-2 p-2 rounded border ${
-                            dataType === 'jsonl' ? 'bg-green-100 border-green-300' : 'bg-purple-100 border-purple-300'
+                            dataType === 'multipleJson'
+                              ? 'bg-yellow-100 border-yellow-300'
+                              : dataType === 'jsonl' ? 'bg-green-100 border-green-300' : 'bg-purple-100 border-purple-300'
                           }`}>
                             <p className="text-xs font-medium mb-1">检测到内容前缀:</p>
                             <p className="text-sm font-mono break-words">{detectedPrefix}</p>
-                            <p className="text-xs mt-1 opacity-75">系统已自动去除前缀进行解析</p>
+                          </div>
+                        )}
+                        {detectedSuffix && (
+                          <div className={`mt-2 p-2 rounded border ${
+                            dataType === 'multipleJson'
+                              ? 'bg-yellow-100 border-yellow-300'
+                              : dataType === 'jsonl' ? 'bg-green-100 border-green-300' : 'bg-purple-100 border-purple-300'
+                          }`}>
+                            <p className="text-xs font-medium mb-1">检测到内容后缀:</p>
+                            <p className="text-sm font-mono break-words">{detectedSuffix}</p>
                           </div>
                         )}
                       </div>
 
-                      {dataType === 'json' ? (
+                      {dataType === 'multipleJson' ? (
+                        <div>
+                          <div className="flex items-center justify-between mb-3">
+                            <h4 className="font-medium text-gray-900">选择要提取的字段（按JSON块分组）:</h4>
+                            <div className="flex gap-2">
+                              <Button variant="outline" size="sm" onClick={handleSelectAllKeys} className="border-gray-300 text-gray-700">
+                                全选
+                              </Button>
+                              <Button variant="outline" size="sm" onClick={handleDeselectAllKeys} className="border-gray-300 text-gray-700">
+                                全不选
+                              </Button>
+                            </div>
+                          </div>
+                          
+                          {/* 按JSON块分组显示字段 */}
+                          {multipleJsonBlocks.map((block, blockIndex) => {
+                            const blockFields = parsedData.filter(f => f.blockIndex === blockIndex + 1);
+                            return (
+                              <div key={blockIndex} className="mb-6">
+                                <div className="flex items-center gap-2 mb-3 p-2 bg-yellow-50 rounded border border-yellow-200">
+                                  <Layers className="h-4 w-4 text-yellow-600" />
+                                  <span className="font-medium text-yellow-900">JSON 块 {blockIndex + 1}</span>
+                                  <Badge variant="outline" className="ml-auto">
+                                    {blockFields.length} 个字段
+                                  </Badge>
+                                </div>
+                                
+                                <div className="grid grid-cols-1 gap-3">
+                                  {blockFields.map((field) => (
+                                    <div key={field.blockId} className="flex items-start space-x-3 p-3 border border-gray-200 rounded-lg bg-white">
+                                      <Checkbox
+                                        id={`field-${field.blockId}`}
+                                        checked={selectedKeys.includes(field.blockId)}
+                                        onCheckedChange={(checked) => handleKeySelection(field.blockId, checked)}
+                                        className="mt-1"
+                                      />
+                                      <div className="flex-1 min-w-0 space-y-2">
+                                        <label htmlFor={`field-${field.blockId}`} className="cursor-pointer block">
+                                          <div className="font-medium text-sm text-gray-900">{field.key}</div>
+                                          <div className="text-xs text-gray-600 break-words whitespace-pre-wrap mt-1">
+                                            {String(field.value).substring(0, 200)}
+                                            {String(field.value).length > 200 ? '...' : ''}
+                                          </div>
+                                        </label>
+                                        {selectedKeys.includes(field.blockId) && (
+                                          <div className="pt-2">
+                                            <Label htmlFor={`custom-name-${field.blockId}`} className="text-xs text-gray-600">
+                                              自定义列名（留空使用 "Block{blockIndex + 1}_{field.key}"）
+                                            </Label>
+                                            <Input
+                                              id={`custom-name-${field.blockId}`}
+                                              value={customColumnNames[field.blockId] || ''}
+                                              onChange={(e) => handleCustomColumnNameChange(field.blockId, e.target.value)}
+                                              placeholder={`Block${blockIndex + 1}_${field.key}`}
+                                              className="mt-1 h-8 text-sm border-gray-300"
+                                            />
+                                          </div>
+                                        )}
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            );
+                          })}
+
+                          {selectedKeys.length > 0 && (
+                            <Button 
+                              onClick={applyMultipleJsonExtraction}
+                              className="w-full bg-gradient-to-r from-yellow-600 to-blue-600 hover:from-yellow-700 hover:to-blue-700 text-white"
+                            >
+                              <Plus className="h-4 w-4 mr-2" />
+                              提取选中字段到新列 ({selectedKeys.length} 个)
+                            </Button>
+                          )}
+                        </div>
+                      ) : dataType === 'json' ? (
                         <div>
                           <div className="flex items-center justify-between mb-3">
                             <h4 className="font-medium text-gray-900">选择要提取的字段:</h4>
@@ -1112,9 +1421,10 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                       <AlertDescription className="text-yellow-800">
                         无法识别此单元格的数据格式。支持的格式：
                         <ul className="list-disc list-inside mt-2 space-y-1">
-                          <li>JSON 格式：标准的 JSON 对象或数组（可含前缀文本）</li>
-                          <li>JSONL 格式：包含 {'{键:值}'} 格式的文本（可含前缀文本）</li>
-                          <li>示例："信号: {'{'}type:warning, message:test{'}'}"</li>
+                          <li>JSON 格式：标准的 JSON 对象或数组（可含前后缀文本）</li>
+                          <li>JSONL 格式：包含 {'{键:值}'} 格式的文本（可含前后缀文本）</li>
+                          <li>多JSON块：多个完整JSON对象被其他文本分隔</li>
+                          <li>示例："前缀: {'{'}key:value{'}'} 分隔符 {'{'}key2:value2{'}'} 后缀"</li>
                         </ul>
                       </AlertDescription>
                     </Alert>
