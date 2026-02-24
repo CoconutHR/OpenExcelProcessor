@@ -49,6 +49,29 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     return data.slice(startRow, endRow + 1);
   }, [data, selectedRange]);
 
+  // 清理字符串的转义字符和首尾引号
+  const cleanString = (str) => {
+    if (typeof str !== 'string') return str;
+    
+    // 去除首尾的引号
+    let cleaned = str.trim();
+    if ((cleaned.startsWith('"') && cleaned.endsWith('"')) || 
+        (cleaned.startsWith("'") && cleaned.endsWith("'"))) {
+      cleaned = cleaned.slice(1, -1);
+    }
+    
+    // 处理转义字符
+    cleaned = cleaned
+      .replace(/\\n/g, '\n')
+      .replace(/\\t/g, '\t')
+      .replace(/\\r/g, '\r')
+      .replace(/\\\\/g, '\\')
+      .replace(/\\"/g, '"')
+      .replace(/\\'/g, "'");
+    
+    return cleaned;
+  };
+
   // 增强的JSON提取功能 - 区分 JSONL 和多 JSON 块
   const extractJsonBlocks = (text) => {
     if (!text) return { blocks: [], prefix: '', suffix: '', separators: [], isJsonL: false };
@@ -117,7 +140,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     }
     
     // 判断是否为 JSONL 格式
-    // JSONL 格式特征：多个 JSON 块之间只有换行符或空白字符，没有其他文本
     let isJsonL = false;
     if (blocks.length > 1) {
       const hasOnlyWhitespaceSeparators = separators.every(sep => 
@@ -312,11 +334,14 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
         continue;
       }
       
-      const key = text.substring(openBraceIndex + 1, colonIndex).trim();
-      if (!key) {
+      const rawKey = text.substring(openBraceIndex + 1, colonIndex).trim();
+      if (!rawKey) {
         startIndex = openBraceIndex + 1;
         continue;
       }
+      
+      // 清理键名：去除引号和转义字符
+      const key = cleanString(rawKey);
       
       let braceCount = 1;
       let valueStartIndex = colonIndex + 1;
@@ -338,9 +363,11 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
       }
       
       if (closeBraceIndex !== -1) {
-        const value = text.substring(valueStartIndex, closeBraceIndex).trim();
+        const rawValue = text.substring(valueStartIndex, closeBraceIndex).trim();
         const original = text.substring(openBraceIndex, closeBraceIndex + 1);
-        const processedValue = processEscapeCharacters(value);
+        
+        // 清理值：去除引号和处理转义字符
+        const processedValue = cleanString(rawValue);
         
         keyCount[key] = (keyCount[key] || 0) + 1;
         const uniqueId = `${key}_${keyCount[key]}_${openBraceIndex}`;
@@ -972,13 +999,13 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
             <div>
               <h3 className="text-lg font-semibold text-gray-900 mb-3">智能数据解析</h3>
               <p className="text-sm text-gray-600 mb-4">
-                点击单元格自动识别 JSON 或 JSONL 格式数据，智能处理转义字符并提取字段。支持自动识别和去除内容前缀、后缀，以及多个JSON块的智能分离处理
+                点击单元格自动识别 JSON 或 JSONL 格式数据，智能处理转义字符（包括 \n 和引号）并提取字段。支持自动识别和去除内容前缀、后缀，以及多个JSON块的智能分离处理
               </p>
 
               <div className="border border-gray-200 rounded-lg mb-4">
                 <div className="p-4 bg-gray-50 border-b border-gray-200">
                   <h4 className="font-medium text-gray-900">点击单元格进行智能解析</h4>
-                  <p className="text-sm text-gray-500 mt-1">支持 JSON 和 JSONL 格式自动识别，自动处理前后缀及多JSON块分离</p>
+                  <p className="text-sm text-gray-500 mt-1">支持 JSON 和 JSONL 格式自动识别，自动清理引号和转义字符</p>
                 </div>
                 
                 <div className="relative">
@@ -1084,7 +1111,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                           <p className={`text-sm mt-1 ${
                             dataType === 'jsonl' ? 'text-green-800' : 'text-purple-800'
                           }`}>
-                            解析到 {parsedData.length} 个字段
+                            解析到 {parsedData.length} 个字段，已自动清理引号和转义字符
                           </p>
                         )}
                         {detectedPrefix && (
