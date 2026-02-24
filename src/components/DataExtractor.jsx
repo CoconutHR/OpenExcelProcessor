@@ -34,6 +34,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
   const [deleteMode, setDeleteMode] = useState('specific');
   const [keysToDelete, setKeysToDelete] = useState([]);
   const [deleteKeywordInput, setDeleteKeywordInput] = useState('');
+  const [detectedPrefix, setDetectedPrefix] = useState('');
 
   const availableColumns = useMemo(() => {
     if (!data || data.length === 0) return [];
@@ -45,6 +46,26 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     const { startRow, endRow } = selectedRange;
     return data.slice(startRow, endRow + 1);
   }, [data, selectedRange]);
+
+  // 智能提取 JSON/JSONL 内容并返回前缀
+  const extractContentWithPrefix = (text) => {
+    if (!text) return { content: '', prefix: '' };
+    
+    const str = String(text).trim();
+    
+    // 尝试找到 JSON 对象的起始位置
+    const jsonStartIndex = str.indexOf('{');
+    
+    if (jsonStartIndex > 0) {
+      // 存在前缀内容
+      const prefix = str.substring(0, jsonStartIndex).trim();
+      const content = str.substring(jsonStartIndex);
+      return { content, prefix };
+    }
+    
+    // 没有前缀
+    return { content: str, prefix: '' };
+  };
 
   const parseKeyValuePairs = (content) => {
     if (!content) return [];
@@ -266,12 +287,17 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     const cellContent = data[rowIndex][columnName];
     const cellString = String(cellContent || '');
     
-    if (isValidJSON(cellString)) {
-      const parsed = parseJSON(cellString);
+    // 提取内容和前缀
+    const { content, prefix } = extractContentWithPrefix(cellString);
+    
+    // 尝试解析 JSON
+    if (isValidJSON(content)) {
+      const parsed = parseJSON(content);
       if (parsed && parsed.length > 0) {
         setDataType('json');
         setParsedData(parsed);
         setSelectedCell({ rowIndex, columnName, content: cellContent });
+        setDetectedPrefix(prefix);
         setSelectedKeys([]);
         setCustomColumnNames({});
         setKeysToDelete([]);
@@ -280,12 +306,14 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
       }
     }
     
-    if (isJSONLFormat(cellString)) {
-      const parsed = parseJSONL(cellString);
+    // 尝试解析 JSONL
+    if (isJSONLFormat(content)) {
+      const parsed = parseJSONL(content);
       if (parsed.length > 0) {
         setDataType('jsonl');
         setParsedData(parsed);
         setSelectedCell({ rowIndex, columnName, content: cellContent });
+        setDetectedPrefix(prefix);
         setSelectedKeys([]);
         setCustomColumnNames({});
         setKeysToDelete([]);
@@ -297,6 +325,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     setDataType(null);
     setParsedData(null);
     setSelectedCell({ rowIndex, columnName, content: cellContent });
+    setDetectedPrefix('');
   };
 
   const handleKeySelection = (key, checked) => {
@@ -455,8 +484,10 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
       
       updatedData.forEach(row => {
         const cellContent = String(row[columnName] || '');
-        if (isValidJSON(cellContent)) {
-          const parsed = parseJSON(cellContent);
+        const { content } = extractContentWithPrefix(cellContent);
+        
+        if (isValidJSON(content)) {
+          const parsed = parseJSON(content);
           if (parsed) {
             const found = parsed.find(kv => kv.key === selectedKey);
             row[newColumnName] = found ? found.value : '';
@@ -476,6 +507,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     setDataType(null);
     setSelectedKeys([]);
     setCustomColumnNames({});
+    setDetectedPrefix('');
   };
 
   const applyJSONLExtraction = () => {
@@ -503,8 +535,10 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
       
       updatedData.forEach(row => {
         const cellContent = String(row[columnName] || '');
-        if (isJSONLFormat(cellContent)) {
-          const parsed = parseJSONL(cellContent);
+        const { content } = extractContentWithPrefix(cellContent);
+        
+        if (isJSONLFormat(content)) {
+          const parsed = parseJSONL(content);
           if (parsed) {
             const matchedValues = uniqueIds.map(uid => {
               const found = parsed.find(kv => kv.uniqueId === uid);
@@ -528,6 +562,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     setDataType(null);
     setSelectedKeys([]);
     setCustomColumnNames({});
+    setDetectedPrefix('');
   };
 
   const handleDeleteKeySelection = (uniqueId, checked) => {
@@ -557,9 +592,11 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     
     updatedData.forEach(row => {
       const cellContent = String(row[columnName] || '');
-      if (!isJSONLFormat(cellContent)) return;
+      const { content, prefix } = extractContentWithPrefix(cellContent);
       
-      const parsed = parseJSONL(cellContent);
+      if (!isJSONLFormat(content)) return;
+      
+      const parsed = parseJSONL(content);
       if (!parsed || parsed.length === 0) return;
       
       let itemsToRemove = [];
@@ -578,7 +615,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
         );
       }
       
-      let newContent = cellContent;
+      let newContent = content;
       itemsToRemove.sort((a, b) => b.startIndex - a.startIndex).forEach(item => {
         newContent = newContent.substring(0, item.startIndex) + 
                     newContent.substring(item.endIndex);
@@ -586,7 +623,8 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
       
       newContent = newContent.replace(/\n{2,}/g, '\n').trim();
       
-      row[columnName] = newContent;
+      // 如果有前缀，保留前缀
+      row[columnName] = prefix ? `${prefix}${newContent}` : newContent;
     });
 
     onDataChange(updatedData);
@@ -596,6 +634,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     setDataType(null);
     setKeysToDelete([]);
     setDeleteKeywordInput('');
+    setDetectedPrefix('');
   };
 
   const previewDelete = () => {
@@ -603,7 +642,8 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     
     const { content } = selectedCell;
     const cellString = String(content || '');
-    const parsed = parseJSONL(cellString);
+    const { content: extractedContent, prefix } = extractContentWithPrefix(cellString);
+    const parsed = parseJSONL(extractedContent);
     
     let itemsToRemove = [];
     
@@ -621,7 +661,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
       );
     }
     
-    let newContent = cellString;
+    let newContent = extractedContent;
     itemsToRemove.sort((a, b) => b.startIndex - a.startIndex).forEach(item => {
       newContent = newContent.substring(0, item.startIndex) + 
                   newContent.substring(item.endIndex);
@@ -629,7 +669,8 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     
     newContent = newContent.replace(/\n{2,}/g, '\n').trim();
     
-    return newContent;
+    // 如果有前缀，保留前缀
+    return prefix ? `${prefix}${newContent}` : newContent;
   };
 
   const previewKeywordExtraction = () => {
@@ -721,13 +762,13 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
             <div>
               <h3 className="text-lg font-semibold text-gray-900 mb-3">智能数据解析</h3>
               <p className="text-sm text-gray-600 mb-4">
-                点击单元格自动识别 JSON 或 JSONL 格式数据，智能处理转义字符并提取字段
+                点击单元格自动识别 JSON 或 JSONL 格式数据，智能处理转义字符并提取字段。支持自动识别和去除内容前缀（如"信号:"等提示文本）
               </p>
 
               <div className="border border-gray-200 rounded-lg mb-4">
                 <div className="p-4 bg-gray-50 border-b border-gray-200">
                   <h4 className="font-medium text-gray-900">点击单元格进行智能解析</h4>
-                  <p className="text-sm text-gray-500 mt-1">支持 JSON 和 JSONL 格式自动识别</p>
+                  <p className="text-sm text-gray-500 mt-1">支持 JSON 和 JSONL 格式自动识别，自动处理前缀内容</p>
                 </div>
                 
                 <div className="relative">
@@ -784,7 +825,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                 <div className="space-y-4">
                   {dataType && parsedData && parsedData.length > 0 ? (
                     <>
-                      {/* 推荐配色方案：淡绿色到淡蓝色 (清新自然，与紫色形成冷暖对比) */}
                       <div className={`p-4 rounded-lg border ${
                         dataType === 'jsonl' 
                           ? 'bg-gradient-to-r from-green-50 to-blue-50 border-green-200' 
@@ -808,14 +848,16 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                         }`}>
                           解析到 {parsedData.length} 个字段
                         </p>
+                        {detectedPrefix && (
+                          <div className={`mt-2 p-2 rounded border ${
+                            dataType === 'jsonl' ? 'bg-green-100 border-green-300' : 'bg-purple-100 border-purple-300'
+                          }`}>
+                            <p className="text-xs font-medium mb-1">检测到内容前缀:</p>
+                            <p className="text-sm font-mono break-words">{detectedPrefix}</p>
+                            <p className="text-xs mt-1 opacity-75">系统已自动去除前缀进行解析</p>
+                          </div>
+                        )}
                       </div>
-                      
-                      {/* 
-                      备选配色方案（如果您更喜欢温暖色调）：
-                      淡粉色到淡黄色 - 将上面的 JSONL 部分改为：
-                      'bg-gradient-to-r from-pink-50 to-yellow-50 border-pink-200'
-                      'text-pink-900' 和 'text-pink-800'
-                      */}
 
                       {dataType === 'json' ? (
                         <div>
@@ -1070,8 +1112,9 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                       <AlertDescription className="text-yellow-800">
                         无法识别此单元格的数据格式。支持的格式：
                         <ul className="list-disc list-inside mt-2 space-y-1">
-                          <li>JSON 格式：标准的 JSON 对象或数组</li>
-                          <li>JSONL 格式：包含 {'{键:值}'} 格式的文本</li>
+                          <li>JSON 格式：标准的 JSON 对象或数组（可含前缀文本）</li>
+                          <li>JSONL 格式：包含 {'{键:值}'} 格式的文本（可含前缀文本）</li>
+                          <li>示例："信号: {'{'}type:warning, message:test{'}'}"</li>
                         </ul>
                       </AlertDescription>
                     </Alert>
