@@ -1161,7 +1161,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                           {selectedKeys.length > 0 && (
                             <Button 
                               onClick={applyMultipleJsonExtraction}
-                              className="w-full bg-gradient-to-r from-yellow-600 to-blue-600 hover:from-yellow-700 hover:to-blue-700 text-white"
+                              className="w-full bg-yellow-600 hover:bg-yellow-700 text-white"
                             >
                               <Plus className="h-4 w-4 mr-2" />
                               提取选中字段到新列 ({selectedKeys.length} 个)
@@ -1221,7 +1221,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                           {selectedKeys.length > 0 && (
                             <Button 
                               onClick={applyJSONExtraction}
-                              className="w-full bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 text-white"
+                              className="w-full bg-purple-600 hover:bg-purple-700 text-white"
                             >
                               <Plus className="h-4 w-4 mr-2" />
                               提取选中字段到新列 ({selectedKeys.length} 个)
@@ -1300,7 +1300,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                             {selectedKeys.length > 0 && (
                               <Button 
                                 onClick={applyJSONLExtraction}
-                                className="w-full bg-gradient-to-r from-green-600 to-blue-600 hover:from-green-700 hover:to-blue-700 text-white"
+                                className="w-full bg-green-600 hover:bg-green-700 text-white"
                               >
                                 <Plus className="h-4 w-4 mr-2" />
                                 分别提取选中键值对到新列 ({selectedKeys.length} 个)
