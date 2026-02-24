@@ -6,7 +6,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ExcelUploader from '@/components/ExcelUploader';
 import DataViewer from '@/components/DataViewer';
 import DataExtractor from '@/components/DataExtractor';
-import SmartProcessor from '@/components/SmartProcessor';
 import RangeSelector from '@/components/RangeSelector';
 
 const Index = () => {
@@ -150,34 +149,11 @@ const Index = () => {
 
               {/* 数据处理工具区域 */}
               <div className="card-solid-bg rounded-lg">
-                <Tabs defaultValue="smart" className="w-full">
-                  <div className="border-b border-gray-200 px-6 pt-6">
-                    <TabsList className="grid w-full grid-cols-2 bg-gray-100">
-                      <TabsTrigger value="smart" className="data-[state=active]:bg-white">
-                        智能处理
-                      </TabsTrigger>
-                      <TabsTrigger value="extract" className="data-[state=active]:bg-white">
-                        数据提取
-                      </TabsTrigger>
-                    </TabsList>
-                  </div>
-                  
-                  <TabsContent value="smart" className="p-6">
-                    <SmartProcessor 
-                      data={excelData}
-                      onDataChange={handleDataChange}
-                      selectedRange={selectedRange}
-                    />
-                  </TabsContent>
-                  
-                  <TabsContent value="extract" className="p-6">
-                    <DataExtractor 
-                      data={excelData}
-                      onDataChange={handleDataChange}
-                      selectedRange={selectedRange}
-                    />
-                  </TabsContent>
-                </Tabs>
+                <DataExtractor 
+                  data={excelData}
+                  onDataChange={handleDataChange}
+                  selectedRange={selectedRange}
+                />
               </div>
             </div>
           )}
