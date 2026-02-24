@@ -60,7 +60,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     let prefix = '';
     let suffix = '';
     
-    // 查找所有完整的JSON对象
     while (currentIndex < str.length) {
       const openBraceIndex = str.indexOf('{', currentIndex);
       
@@ -1161,7 +1160,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                           {selectedKeys.length > 0 && (
                             <Button 
                               onClick={applyMultipleJsonExtraction}
-                              className="w-full bg-yellow-600 hover:bg-yellow-700 text-white"
+                              className="w-full bg-yellow-500 hover:bg-yellow-600 text-white"
                             >
                               <Plus className="h-4 w-4 mr-2" />
                               提取选中字段到新列 ({selectedKeys.length} 个)
