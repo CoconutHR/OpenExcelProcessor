@@ -49,9 +49,9 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     return data.slice(startRow, endRow + 1);
   }, [data, selectedRange]);
 
-  // 增强的JSON提取功能 - 支持前缀、后缀和多个JSON块
+  // 增强的JSON提取功能 - 区分 JSONL 和多 JSON 块
   const extractJsonBlocks = (text) => {
-    if (!text) return { blocks: [], prefix: '', suffix: '', separators: [] };
+    if (!text) return { blocks: [], prefix: '', suffix: '', separators: [], isJsonL: false };
     
     const str = String(text).trim();
     const blocks = [];
@@ -64,28 +64,21 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
       const openBraceIndex = str.indexOf('{', currentIndex);
       
       if (openBraceIndex === -1) {
-        // 没有找到更多的JSON对象
         if (blocks.length > 0) {
-          // 如果已经找到了JSON块，剩余部分是后缀
           suffix = str.substring(currentIndex).trim();
         }
         break;
       }
       
-      // 如果是第一个JSON块，前面的内容是前缀
       if (blocks.length === 0 && openBraceIndex > 0) {
         prefix = str.substring(0, openBraceIndex).trim();
       }
       
-      // 如果不是第一个JSON块，记录分隔符
       if (blocks.length > 0 && openBraceIndex > currentIndex) {
         const separator = str.substring(currentIndex, openBraceIndex).trim();
-        if (separator) {
-          separators.push(separator);
-        }
+        separators.push(separator);
       }
       
-      // 查找匹配的闭合括号
       let braceCount = 0;
       let jsonEndIndex = -1;
       
@@ -103,7 +96,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
       if (jsonEndIndex !== -1) {
         const jsonStr = str.substring(openBraceIndex, jsonEndIndex + 1);
         
-        // 尝试解析JSON
         try {
           const parsed = JSON.parse(jsonStr);
           if (typeof parsed === 'object' && parsed !== null) {
@@ -120,41 +112,49 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
         
         currentIndex = jsonEndIndex + 1;
       } else {
-        // 没有找到匹配的闭合括号
         currentIndex = openBraceIndex + 1;
       }
     }
     
-    return { blocks, prefix, suffix, separators };
+    // 判断是否为 JSONL 格式
+    // JSONL 格式特征：多个 JSON 块之间只有换行符或空白字符，没有其他文本
+    let isJsonL = false;
+    if (blocks.length > 1) {
+      const hasOnlyWhitespaceSeparators = separators.every(sep => 
+        sep === '' || /^\s*$/.test(sep)
+      );
+      const hasNoMeaningfulPrefixSuffix = (prefix === '' || /^\s*$/.test(prefix)) && 
+                                          (suffix === '' || /^\s*$/.test(suffix));
+      
+      if (hasOnlyWhitespaceSeparators && hasNoMeaningfulPrefixSuffix) {
+        isJsonL = true;
+      }
+    }
+    
+    return { blocks, prefix, suffix, separators, isJsonL };
   };
 
-  // 智能提取 JSON/JSONL 内容
   const extractContentWithPrefix = (text) => {
     if (!text) return { content: '', prefix: '', suffix: '' };
     
     const str = String(text).trim();
     
-    // 尝试找到 JSON 对象的起始位置
     const jsonStartIndex = str.indexOf('{');
     const jsonEndIndex = str.lastIndexOf('}');
     
     if (jsonStartIndex > 0 && jsonEndIndex > jsonStartIndex) {
-      // 存在前缀和/或后缀
       const prefix = str.substring(0, jsonStartIndex).trim();
       const content = str.substring(jsonStartIndex, jsonEndIndex + 1);
       const suffix = str.substring(jsonEndIndex + 1).trim();
       return { content, prefix, suffix };
     } else if (jsonStartIndex === 0 && jsonEndIndex === str.length - 1) {
-      // 纯JSON，无前后缀
       return { content: str, prefix: '', suffix: '' };
     } else if (jsonStartIndex === 0 && jsonEndIndex < str.length - 1) {
-      // 只有后缀
       const content = str.substring(jsonStartIndex, jsonEndIndex + 1);
       const suffix = str.substring(jsonEndIndex + 1).trim();
       return { content, prefix: '', suffix };
     }
     
-    // 没有前后缀
     return { content: str, prefix: '', suffix: '' };
   };
 
@@ -379,10 +379,30 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     const cellString = String(cellContent || '');
     
     // 首先检查是否有多个JSON块
-    const { blocks, prefix, suffix, separators } = extractJsonBlocks(cellString);
+    const { blocks, prefix, suffix, separators, isJsonL } = extractJsonBlocks(cellString);
     
-    if (blocks.length > 1) {
-      // 识别到多个JSON块
+    // 如果识别为 JSONL 格式，使用 JSONL 解析
+    if (blocks.length > 1 && isJsonL) {
+      const { content, prefix: singlePrefix, suffix: singleSuffix } = extractContentWithPrefix(cellString);
+      
+      const parsed = parseJSONL(content);
+      if (parsed.length > 0) {
+        setDataType('jsonl');
+        setParsedData(parsed);
+        setMultipleJsonBlocks([]);
+        setSelectedCell({ rowIndex, columnName, content: cellContent });
+        setDetectedPrefix(singlePrefix);
+        setDetectedSuffix(singleSuffix);
+        setSelectedKeys([]);
+        setCustomColumnNames({});
+        setKeysToDelete([]);
+        setDeleteKeywordInput('');
+        return;
+      }
+    }
+    
+    // 如果有多个JSON块且不是JSONL（有其他文本分隔）
+    if (blocks.length > 1 && !isJsonL) {
       const allFields = [];
       blocks.forEach((block, blockIndex) => {
         const parsed = parseJSON(block.content);
@@ -806,7 +826,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
       
       newContent = newContent.replace(/\n{2,}/g, '\n').trim();
       
-      // 保留前缀和后缀
       let result = newContent;
       if (prefix) result = `${prefix}${result}`;
       if (suffix) result = `${result}${suffix}`;
@@ -857,7 +876,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     
     newContent = newContent.replace(/\n{2,}/g, '\n').trim();
     
-    // 保留前缀和后缀
     let result = newContent;
     if (prefix) result = `${prefix}${result}`;
     if (suffix) result = `${result}${suffix}`;
@@ -1105,7 +1123,6 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                             </div>
                           </div>
                           
-                          {/* 按JSON块分组显示字段 */}
                           {multipleJsonBlocks.map((block, blockIndex) => {
                             const blockFields = parsedData.filter(f => f.blockIndex === blockIndex + 1);
                             return (
@@ -1421,7 +1438,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                         无法识别此单元格的数据格式。支持的格式：
                         <ul className="list-disc list-inside mt-2 space-y-1">
                           <li>JSON 格式：标准的 JSON 对象或数组（可含前后缀文本）</li>
-                          <li>JSONL 格式：包含 {'{键:值}'} 格式的文本（可含前后缀文本）</li>
+                          <li>JSONL 格式：每行一个 JSON 对象，如 {'{'}key:value{'}'}\n{'{'}key2:value2{'}'}</li>
                           <li>多JSON块：多个完整JSON对象被其他文本分隔</li>
                           <li>示例："前缀: {'{'}key:value{'}'} 分隔符 {'{'}key2:value2{'}'} 后缀"</li>
                         </ul>
