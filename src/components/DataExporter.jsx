@@ -12,6 +12,12 @@ const DataExporter = ({ data, visibleColumns, displayData, fileName, filters = [
   const [exportProgress, setExportProgress] = useState(0);
   const [exportStatus, setExportStatus] = useState('idle'); // idle, processing, success, error
 
+  // 检测是否为 Chrome 或 Edge 浏览器
+  const isChromeOrEdge = () => {
+    const ua = navigator.userAgent;
+    return ua.includes('Chrome/') || ua.includes('Edg/');
+  };
+
   // 应用筛选条件的函数
   const applyFilters = (row) => {
     if (filters.length === 0) return true;
@@ -163,16 +169,24 @@ const DataExporter = ({ data, visibleColumns, displayData, fileName, filters = [
         `${fileName.replace(/\.[^/.]+$/, "")}_全部数据${filterSuffix}_${new Date().toLocaleDateString()}.xlsx` :
         `全部数据${filterSuffix}_${new Date().toLocaleDateString()}.xlsx`;
       
-      // 尝试使用 File System Access API
       let saveSuccess = false;
-      if ('showSaveFilePicker' in window) {
-        saveSuccess = await saveFileWithPicker(wb, exportFileName);
-      }
       
-      // 如果不支持或用户取消，使用传统方式
-      if (!saveSuccess) {
+      // 检测浏览器类型并决定保存方式
+      if (isChromeOrEdge()) {
+        // Chrome/Edge 浏览器直接下载
         saveFileTraditional(wb, exportFileName);
         saveSuccess = true;
+      } else {
+        // 其他浏览器尝试使用 File System Access API
+        if ('showSaveFilePicker' in window) {
+          saveSuccess = await saveFileWithPicker(wb, exportFileName);
+        }
+        
+        // 如果不支持或用户取消，使用传统方式
+        if (!saveSuccess) {
+          saveFileTraditional(wb, exportFileName);
+          saveSuccess = true;
+        }
       }
 
       setExportProgress(100);
@@ -206,7 +220,7 @@ const DataExporter = ({ data, visibleColumns, displayData, fileName, filters = [
   };
 
   // 导出当前显示数据的函数
-  const exportDisplayData = () => {
+  const exportDisplayData = async () => {
     if (!displayData || displayData.length === 0) return;
 
     try {
@@ -229,8 +243,25 @@ const DataExporter = ({ data, visibleColumns, displayData, fileName, filters = [
         `${fileName.replace(/\.[^/.]+$/, "")}_当前显示_${new Date().toLocaleDateString()}.xlsx` :
         `当前显示数据_${new Date().toLocaleDateString()}.xlsx`;
       
-      // 当前显示数据量较小，直接使用传统方式下载
-      saveFileTraditional(wb, exportFileName);
+      let saveSuccess = false;
+      
+      // 检测浏览器类型并决定保存方式
+      if (isChromeOrEdge()) {
+        // Chrome/Edge 浏览器直接下载
+        saveFileTraditional(wb, exportFileName);
+        saveSuccess = true;
+      } else {
+        // 其他浏览器尝试使用 File System Access API
+        if ('showSaveFilePicker' in window) {
+          saveSuccess = await saveFileWithPicker(wb, exportFileName);
+        }
+        
+        // 如果不支持或用户取消，使用传统方式
+        if (!saveSuccess) {
+          saveFileTraditional(wb, exportFileName);
+          saveSuccess = true;
+        }
+      }
 
     } catch (error) {
       console.error('导出失败:', error);
@@ -385,6 +416,7 @@ const DataExporter = ({ data, visibleColumns, displayData, fileName, filters = [
           {filters.length > 0 && (
             <p className="text-blue-600 font-medium">• 当前有筛选条件时，"导出全部数据"将只导出符合筛选条件的数据</p>
           )}
+          <p className="text-purple-600 font-medium">• Chrome/Edge 浏览器直接下载，其他浏览器可选择保存路径</p>
         </div>
       </CardContent>
     </Card>
