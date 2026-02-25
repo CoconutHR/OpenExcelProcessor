@@ -72,11 +72,25 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     return cleaned;
   };
 
+  // 增强的字符串清理函数 - 类似 Python 的 strip()
+  const stripString = (str) => {
+    if (typeof str !== 'string') return str;
+    
+    // 去除首尾的空白字符（包括空格、制表符、换行符等）
+    let cleaned = str.trim();
+    
+    // 去除首尾的空行（连续的换行符）
+    cleaned = cleaned.replace(/^\n+/, '').replace(/\n+$/, '');
+    
+    return cleaned;
+  };
+
   // 处理纯文本的转义字符
   const processPlainTextEscapes = (text) => {
     if (typeof text !== 'string') return text;
     
-    return text
+    // 先处理转义字符
+    let processed = text
       .replace(/\\n/g, '\n')
       .replace(/\\r/g, '\r')
       .replace(/\\t/g, '\t')
@@ -86,6 +100,11 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
       .replace(/\\b/g, '\b')
       .replace(/\\f/g, '\f')
       .replace(/\\v/g, '\v');
+    
+    // 清理首尾空白字符和空行
+    processed = stripString(processed);
+    
+    return processed;
   };
 
   // 检测文本中是否包含转义字符
@@ -93,15 +112,15 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     if (typeof text !== 'string') return false;
     
     const escapePatterns = [
-      /\\n/,  // 换行
-      /\\r/,  // 回车
-      /\\t/,  // 制表符
-      /\\\\/,  // 反斜杠
-      /\\"/,  // 双引号
-      /\\'/,  // 单引号
-      /\\b/,  // 退格
-      /\\f/,  // 换页
-      /\\v/   // 垂直制表符
+      /\\n/,
+      /\\r/,
+      /\\t/,
+      /\\\\/,
+      /\\"/,
+      /\\'/,
+      /\\b/,
+      /\\f/,
+      /\\v/
     ];
     
     return escapePatterns.some(pattern => pattern.test(text));
@@ -165,7 +184,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
             });
           }
         } catch (e) {
-          // ... keep existing code (error handling)
+          // JSON 解析失败，跳过
         }
         
         currentIndex = jsonEndIndex + 1;
@@ -328,7 +347,8 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
           } else {
             let processedValue = value;
             if (typeof value === 'string') {
-              processedValue = processEscapeCharacters(value);
+              // 处理转义字符后清理首尾空白
+              processedValue = stripString(processEscapeCharacters(value));
             } else if (Array.isArray(value)) {
               processedValue = JSON.stringify(value);
             } else if (typeof value === 'object' && value !== null) {
@@ -400,7 +420,8 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
         const rawValue = text.substring(valueStartIndex, closeBraceIndex).trim();
         const original = text.substring(openBraceIndex, closeBraceIndex + 1);
         
-        const processedValue = cleanString(rawValue);
+        // 清理引号、转义符，并去除首尾空白
+        const processedValue = stripString(cleanString(rawValue));
         
         keyCount[key] = (keyCount[key] || 0) + 1;
         const uniqueId = `${key}_${keyCount[key]}_${openBraceIndex}`;
@@ -660,12 +681,15 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
           const found = keyValues.find(kv => kv.key === selectedKey);
           
           if (found) {
+            // 清理值的首尾空白
+            const cleanedValue = stripString(found.value);
+            
             if (excludeKeys) {
-              row[newColName] = found.value;
+              row[newColName] = cleanedValue;
             } else if (keepBraces) {
-              row[newColName] = `{${found.key}:${found.value}}`;
+              row[newColName] = `{${found.key}:${cleanedValue}}`;
             } else {
-              row[newColName] = `${found.key}:${found.value}`;
+              row[newColName] = `${found.key}:${cleanedValue}`;
             }
           } else {
             row[newColName] = '';
@@ -681,12 +705,15 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
           const found = keyValues.find(kv => kv.key === selectedKey);
           if (!found) return '';
           
+          // 清理值的首尾空白
+          const cleanedValue = stripString(found.value);
+          
           if (excludeKeys) {
-            return found.value;
+            return cleanedValue;
           } else if (keepBraces) {
-            return `{${found.key}:${found.value}}`;
+            return `{${found.key}:${cleanedValue}}`;
           } else {
-            return `${found.key}:${found.value}`;
+            return `${found.key}:${cleanedValue}`;
           }
         }).filter(v => v).join(customSeparator);
         
@@ -1026,13 +1053,16 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
         const colName = columnPrefix.trim() ? `${columnPrefix.trim()}${selectedKey}` : selectedKey;
         if (!found) return `${colName}: [空]`;
         
+        // 清理值的首尾空白
+        const cleanedValue = stripString(found.value);
+        
         let value;
         if (excludeKeys) {
-          value = found.value;
+          value = cleanedValue;
         } else if (keepBraces) {
-          value = `{${found.key}:${found.value}}`;
+          value = `{${found.key}:${cleanedValue}}`;
         } else {
-          value = `${found.key}:${found.value}`;
+          value = `${found.key}:${cleanedValue}`;
         }
         return `${colName}: ${value}`;
       });
@@ -1042,12 +1072,15 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
         const found = keyValues.find(kv => kv.key === selectedKey);
         if (!found) return '';
         
+        // 清理值的首尾空白
+        const cleanedValue = stripString(found.value);
+        
         if (excludeKeys) {
-          return found.value;
+          return cleanedValue;
         } else if (keepBraces) {
-          return `{${found.key}:${found.value}}`;
+          return `{${found.key}:${cleanedValue}}`;
         } else {
-          return `${found.key}:${found.value}`;
+          return `${found.key}:${cleanedValue}`;
         }
       }).filter(v => v).join(customSeparator);
       
@@ -1087,7 +1120,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
             <div>
               <h3 className="text-lg font-semibold text-gray-900 mb-3">智能数据解析</h3>
               <p className="text-sm text-gray-600 mb-4">
-                点击单元格自动识别数据格式：JSON、JSONL、纯文本（含转义字符）等，智能处理并提取内容
+                点击单元格自动识别数据格式：JSON、JSONL、纯文本（含转义字符）等，智能处理并提取内容。提取的值会自动清理首尾空白字符和空行。
               </p>
 
               <div className="border border-gray-200 rounded-lg mb-4">
@@ -1167,7 +1200,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                               </Badge>
                             </p>
                             <p className="text-sm mt-1 text-orange-800">
-                              检测到 {parsedData.escapeCount} 个转义字符，将进行自动处理
+                              检测到 {parsedData.escapeCount} 个转义字符，将进行自动处理并清理首尾空白字符
                             </p>
                           </div>
 
@@ -1198,14 +1231,14 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                               <div className="mt-4 p-3 bg-blue-50 rounded-lg border border-blue-200">
                                 <div className="flex items-center gap-2 mb-2">
                                   <Settings className="h-4 w-4 text-blue-600" />
-                                  <span className="text-sm font-medium text-blue-900">转义字符处理说明</span>
+                                  <span className="text-sm font-medium text-blue-900">处理说明</span>
                                 </div>
                                 <div className="text-xs text-blue-800 space-y-1">
                                   <p>• <code className="bg-white px-1 py-0.5 rounded">\n</code> → 换行符</p>
                                   <p>• <code className="bg-white px-1 py-0.5 rounded">\r</code> → 回车符</p>
                                   <p>• <code className="bg-white px-1 py-0.5 rounded">\t</code> → 制表符</p>
                                   <p>• <code className="bg-white px-1 py-0.5 rounded">\\</code> → 反斜杠</p>
-                                  <p>• <code className="bg-white px-1 py-0.5 rounded">\"</code> 和 <code className="bg-white px-1 py-0.5 rounded">\'</code> → 引号</p>
+                                  <p>• 自动清理首尾的空白字符和空行（类似 Python 的 .strip()）</p>
                                 </div>
                               </div>
                             </div>
