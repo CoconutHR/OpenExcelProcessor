@@ -724,6 +724,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     setNewColumnName('');
   };
 
+  // 修复：JSON 格式提取应用到整列
   const applyJSONExtraction = () => {
     if (!selectedCell || selectedKeys.length === 0 || !parsedData) {
       alert('请选择要提取的字段');
@@ -739,6 +740,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
       
       const newColumnName = customColumnNames[selectedKey]?.trim() || selectedKey;
       
+      // 修复：应用到整列的每一行，而不仅是选中的行
       updatedData.forEach(row => {
         const cellContent = String(row[columnName] || '');
         const { content } = extractContentWithPrefix(cellContent);
@@ -769,6 +771,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     setMultipleJsonBlocks([]);
   };
 
+  // 修复：多 JSON 块提取应用到整列
   const applyMultipleJsonExtraction = () => {
     if (!selectedCell || selectedKeys.length === 0 || !parsedData) {
       alert('请选择要提取的字段');
@@ -785,6 +788,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
       const newColumnName = customColumnNames[selectedBlockId]?.trim() || 
                            `Block${fieldData.blockIndex}_${fieldData.key}`;
       
+      // 修复：应用到整列的每一行，而不仅是选中的行
       updatedData.forEach(row => {
         const cellContent = String(row[columnName] || '');
         const { blocks } = extractJsonBlocks(cellContent);
@@ -816,6 +820,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     setMultipleJsonBlocks([]);
   };
 
+  // 修复：JSONL 格式提取应用到整列
   const applyJSONLExtraction = () => {
     if (!selectedCell || selectedKeys.length === 0 || !parsedData) {
       alert('请选择要提取的键值对');
@@ -825,6 +830,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     const { columnName } = selectedCell;
     const updatedData = [...data];
     
+    // 按键名分组选中的 uniqueId
     const keyGroups = {};
     selectedKeys.forEach(uniqueId => {
       const item = parsedData.find(kv => kv.uniqueId === uniqueId);
@@ -832,13 +838,17 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
         if (!keyGroups[item.key]) {
           keyGroups[item.key] = [];
         }
-        keyGroups[item.key].push(uniqueId);
+        keyGroups[item.key].push(item.occurrence);
       }
     });
     
-    Object.entries(keyGroups).forEach(([key, uniqueIds]) => {
-      const newColumnName = customColumnNames[uniqueIds[0]]?.trim() || key;
+    Object.entries(keyGroups).forEach(([key, occurrences]) => {
+      const firstUniqueId = selectedKeys.find(uid => 
+        parsedData.find(kv => kv.uniqueId === uid && kv.key === key)
+      );
+      const newColumnName = customColumnNames[firstUniqueId]?.trim() || key;
       
+      // 修复：应用到整列的每一行，而不仅是选中的行
       updatedData.forEach(row => {
         const cellContent = String(row[columnName] || '');
         const { content } = extractContentWithPrefix(cellContent);
@@ -846,8 +856,9 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
         if (isJSONLFormat(content)) {
           const parsed = parseJSONL(content);
           if (parsed) {
-            const matchedValues = uniqueIds.map(uid => {
-              const found = parsed.find(kv => kv.uniqueId === uid);
+            // 提取该键的指定出现次数的值
+            const matchedValues = occurrences.map(occ => {
+              const found = parsed.find(kv => kv.key === key && kv.occurrence === occ);
               return found ? found.value : '';
             }).filter(v => v);
             
