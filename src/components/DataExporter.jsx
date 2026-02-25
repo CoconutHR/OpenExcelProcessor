@@ -4,18 +4,13 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
-import { Download, AlertCircle, CheckCircle, Clock, Filter, FolderOpen, Info } from 'lucide-react';
+import { Download, AlertCircle, CheckCircle, Clock, Filter } from 'lucide-react';
 import * as XLSX from 'xlsx';
 
 const DataExporter = ({ data, visibleColumns, displayData, fileName, filters = [] }) => {
   const [isExporting, setIsExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
   const [exportStatus, setExportStatus] = useState('idle'); // idle, processing, success, error
-  const [showBrowserTipDialog, setShowBrowserTipDialog] = useState(false);
-
-  // 检测浏览器是否支持 File System Access API
-  const supportsFileSystemAccess = 'showSaveFilePicker' in window;
 
   // 应用筛选条件的函数
   const applyFilters = (row) => {
@@ -118,12 +113,14 @@ const DataExporter = ({ data, visibleColumns, displayData, fileName, filters = [
       
       return true;
     } catch (error) {
-      // 用户取消保存或其他错误
+      // 用户取消保存或不支持 API
       if (error.name === 'AbortError') {
         console.log('用户取消了保存操作');
         return false;
       }
-      throw error;
+      // API 不支持或其他错误，返回 false 以触发传统下载
+      console.log('File System Access API 不可用，使用传统下载方式');
+      return false;
     }
   };
 
@@ -168,12 +165,12 @@ const DataExporter = ({ data, visibleColumns, displayData, fileName, filters = [
       
       // 尝试使用 File System Access API
       let saveSuccess = false;
-      if (supportsFileSystemAccess) {
+      if ('showSaveFilePicker' in window) {
         saveSuccess = await saveFileWithPicker(wb, exportFileName);
       }
       
       // 如果不支持或用户取消，使用传统方式
-      if (!saveSuccess && !supportsFileSystemAccess) {
+      if (!saveSuccess) {
         saveFileTraditional(wb, exportFileName);
         saveSuccess = true;
       }
@@ -240,11 +237,6 @@ const DataExporter = ({ data, visibleColumns, displayData, fileName, filters = [
     }
   };
 
-  // 显示浏览器配置提示对话框
-  const handleShowBrowserTip = () => {
-    setShowBrowserTipDialog(true);
-  };
-
   const getStatusIcon = () => {
     switch (exportStatus) {
       case 'processing':
@@ -263,7 +255,7 @@ const DataExporter = ({ data, visibleColumns, displayData, fileName, filters = [
       case 'processing':
         return '正在处理数据，请稍候...';
       case 'success':
-        return '导出成功！文件已保存到您选择的位置。';
+        return '导出成功！';
       case 'error':
         return '导出失败，请重试。';
       default:
@@ -277,251 +269,125 @@ const DataExporter = ({ data, visibleColumns, displayData, fileName, filters = [
     : data.length;
 
   return (
-    <>
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Download className="h-5 w-5" />
-            数据导出
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {/* 数据统计 */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div className="text-center">
-              <Badge variant="secondary" className="mb-1">总数据量</Badge>
-              <p className="text-lg font-semibold">{data?.length || 0}</p>
-              <p className="text-sm text-gray-600">行</p>
-            </div>
-            <div className="text-center">
-              <Badge variant="secondary" className="mb-1">当前显示</Badge>
-              <p className="text-lg font-semibold">{displayData?.length || 0}</p>
-              <p className="text-sm text-gray-600">行</p>
-            </div>
-            <div className="text-center">
-              <Badge variant="secondary" className="mb-1">可见列数</Badge>
-              <p className="text-lg font-semibold">{visibleColumns?.length || 0}</p>
-              <p className="text-sm text-gray-600">列</p>
-            </div>
-            <div className="text-center">
-              <Badge variant="secondary" className="mb-1">数据大小</Badge>
-              <p className="text-lg font-semibold">
-                {data?.length > 5000 ? '大' : data?.length > 1000 ? '中' : '小'}
-              </p>
-              <p className="text-sm text-gray-600">规模</p>
-            </div>
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Download className="h-5 w-5" />
+          数据导出
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {/* 数据统计 */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="text-center">
+            <Badge variant="secondary" className="mb-1">总数据量</Badge>
+            <p className="text-lg font-semibold">{data?.length || 0}</p>
+            <p className="text-sm text-gray-600">行</p>
+          </div>
+          <div className="text-center">
+            <Badge variant="secondary" className="mb-1">当前显示</Badge>
+            <p className="text-lg font-semibold">{displayData?.length || 0}</p>
+            <p className="text-sm text-gray-600">行</p>
+          </div>
+          <div className="text-center">
+            <Badge variant="secondary" className="mb-1">可见列数</Badge>
+            <p className="text-lg font-semibold">{visibleColumns?.length || 0}</p>
+            <p className="text-sm text-gray-600">列</p>
+          </div>
+          <div className="text-center">
+            <Badge variant="secondary" className="mb-1">数据大小</Badge>
+            <p className="text-lg font-semibold">
+              {data?.length > 5000 ? '大' : data?.length > 1000 ? '中' : '小'}
+            </p>
+            <p className="text-sm text-gray-600">规模</p>
+          </div>
+        </div>
+
+        {/* 筛选状态提示 */}
+        {filters.length > 0 && (
+          <Alert className="border-blue-200 bg-blue-50">
+            <Filter className="h-4 w-4 text-blue-600" />
+            <AlertDescription className="text-blue-800">
+              当前已应用 {filters.length} 个筛选条件，"导出全部数据"将导出筛选后的 {filteredDataCount} 行数据
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {/* 导出选项 */}
+        <div className="space-y-3">
+          <div className="flex flex-col sm:flex-row gap-3">
+            {/* 导出当前显示数据 */}
+            <Button
+              variant="outline"
+              onClick={exportDisplayData}
+              disabled={!displayData || displayData.length === 0 || isExporting}
+              className="flex items-center gap-2 flex-1"
+            >
+              <Download className="h-4 w-4" />
+              导出当前显示数据 ({displayData?.length || 0} 行)
+            </Button>
+
+            {/* 导出全部数据 */}
+            <Button
+              onClick={exportAllData}
+              disabled={!data || data.length === 0 || isExporting}
+              className="flex items-center gap-2 flex-1"
+            >
+              {getStatusIcon()}
+              {isExporting ? '正在导出...' : 
+                filters.length > 0 
+                  ? `导出筛选后数据 (${filteredDataCount} 行)` 
+                  : `导出全部数据 (${data?.length || 0} 行)`
+              }
+            </Button>
           </div>
 
-          {/* 筛选状态提示 */}
-          {filters.length > 0 && (
-            <Alert className="border-blue-200 bg-blue-50">
-              <Filter className="h-4 w-4 text-blue-600" />
-              <AlertDescription className="text-blue-800">
-                当前已应用 {filters.length} 个筛选条件，"导出全部数据"将导出筛选后的 {filteredDataCount} 行数据
+          {/* 大数据量提示 */}
+          {data && data.length > 5000 && (
+            <Alert>
+              <AlertCircle className="h-4 w-4" />
+              <AlertDescription>
+                检测到大量数据（{data.length} 行）。为避免浏览器卡死，全部数据导出将采用分批处理方式，
+                可能需要几秒钟时间。建议优先使用"导出当前显示数据"功能。
               </AlertDescription>
             </Alert>
           )}
 
-          {/* 保存路径功能说明 */}
-          <Alert className="border-green-200 bg-green-50">
-            <FolderOpen className="h-4 w-4 text-green-600" />
-            <AlertDescription className="text-green-800 flex items-start justify-between">
-              <div className="flex-1">
-                {supportsFileSystemAccess ? (
-                  <div>
-                    <strong>✓ 您的浏览器支持选择保存路径</strong>
-                    <p className="text-sm mt-1">
-                      点击"导出全部数据"时，系统会弹出文件保存对话框，您可以选择保存位置和文件名。
-                    </p>
-                  </div>
-                ) : (
-                  <div>
-                    <strong>注意：您的浏览器不支持选择保存路径功能</strong>
-                    <p className="text-sm mt-1">
-                      文件将保存到浏览器默认下载文件夹。建议使用 Chrome 或 Edge 浏览器以获得完整功能。
-                    </p>
-                  </div>
-                )}
+          {/* 导出进度 */}
+          {isExporting && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-gray-600">导出进度</span>
+                <span className="text-sm font-medium">{exportProgress}%</span>
               </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleShowBrowserTip}
-                className="ml-2 flex-shrink-0"
-              >
-                <Info className="h-4 w-4" />
-              </Button>
-            </AlertDescription>
-          </Alert>
-
-          {/* 导出选项 */}
-          <div className="space-y-3">
-            <div className="flex flex-col sm:flex-row gap-3">
-              {/* 导出当前显示数据 */}
-              <Button
-                variant="outline"
-                onClick={exportDisplayData}
-                disabled={!displayData || displayData.length === 0 || isExporting}
-                className="flex items-center gap-2 flex-1"
-              >
-                <Download className="h-4 w-4" />
-                导出当前显示数据 ({displayData?.length || 0} 行)
-              </Button>
-
-              {/* 导出全部数据 */}
-              <Button
-                onClick={exportAllData}
-                disabled={!data || data.length === 0 || isExporting}
-                className="flex items-center gap-2 flex-1"
-              >
-                {getStatusIcon()}
-                {isExporting ? '正在导出...' : 
-                  filters.length > 0 
-                    ? `导出筛选后数据 (${filteredDataCount} 行)` 
-                    : `导出全部数据 (${data?.length || 0} 行)`
-                }
-              </Button>
+              <Progress value={exportProgress} className="w-full" />
             </div>
+          )}
 
-            {/* 大数据量提示 */}
-            {data && data.length > 5000 && (
-              <Alert>
-                <AlertCircle className="h-4 w-4" />
-                <AlertDescription>
-                  检测到大量数据（{data.length} 行）。为避免浏览器卡死，全部数据导出将采用分批处理方式，
-                  可能需要几秒钟时间。建议优先使用"导出当前显示数据"功能。
-                </AlertDescription>
-              </Alert>
-            )}
-
-            {/* 导出进度 */}
-            {isExporting && (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-gray-600">导出进度</span>
-                  <span className="text-sm font-medium">{exportProgress}%</span>
-                </div>
-                <Progress value={exportProgress} className="w-full" />
-              </div>
-            )}
-
-            {/* 状态消息 */}
-            {exportStatus !== 'idle' && (
-              <Alert variant={exportStatus === 'error' ? 'destructive' : 'default'}>
-                {getStatusIcon()}
-                <AlertDescription>
-                  {getStatusMessage()}
-                </AlertDescription>
-              </Alert>
-            )}
-          </div>
-
-          {/* 使用说明 */}
-          <div className="text-xs text-gray-500 bg-gray-50 p-3 rounded-lg space-y-1">
-            <p><strong>导出说明：</strong></p>
-            <p>• <strong>当前显示数据</strong>：导出当前筛选和范围设置下的数据，速度快，适合预览结果</p>
-            <p>• <strong>导出全部数据</strong>：{supportsFileSystemAccess ? '点击后可选择保存位置，' : '保存到默认下载文件夹，'}{filters.length > 0 ? '导出应用筛选条件后的完整数据集' : '导出完整的数据集，包含所有行'}，大数据量时会分批处理避免卡死</p>
-            <p>• 导出文件仅包含当前可见的列，隐藏的列不会被导出</p>
-            <p>• 大数据量（超过5000行）导出时请耐心等待，系统会显示进度条</p>
-            {filters.length > 0 && (
-              <p className="text-blue-600 font-medium">• 当前有筛选条件时，"导出全部数据"将只导出符合筛选条件的数据</p>
-            )}
-            {supportsFileSystemAccess && (
-              <p className="text-green-600 font-medium">• 您的浏览器支持选择保存路径功能，导出时可自由选择保存位置</p>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* 浏览器配置提示对话框 */}
-      <Dialog open={showBrowserTipDialog} onOpenChange={setShowBrowserTipDialog}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Info className="h-5 w-5" />
-              关于文件保存路径选择
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <Alert className={supportsFileSystemAccess ? "border-green-200 bg-green-50" : "border-yellow-200 bg-yellow-50"}>
-              <AlertDescription className={supportsFileSystemAccess ? "text-green-800" : "text-yellow-800"}>
-                {supportsFileSystemAccess ? (
-                  <div className="space-y-2">
-                    <p className="font-medium">✓ 您的浏览器支持选择保存路径功能</p>
-                    <p className="text-sm">
-                      当您点击"导出全部数据"时，系统会自动弹出文件保存对话框，您可以：
-                    </p>
-                    <ul className="text-sm list-disc list-inside space-y-1 ml-2">
-                      <li>选择保存文件的位置（桌面、文档等任意文件夹）</li>
-                      <li>修改文件名</li>
-                      <li>选择是否覆盖已存在的同名文件</li>
-                    </ul>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    <p className="font-medium">您的浏览器暂不支持选择保存路径功能</p>
-                    <p className="text-sm">
-                      文件将自动保存到浏览器的默认下载文件夹。您可以：
-                    </p>
-                  </div>
-                )}
+          {/* 状态消息 */}
+          {exportStatus !== 'idle' && (
+            <Alert variant={exportStatus === 'error' ? 'destructive' : 'default'}>
+              {getStatusIcon()}
+              <AlertDescription>
+                {getStatusMessage()}
               </AlertDescription>
             </Alert>
+          )}
+        </div>
 
-            {!supportsFileSystemAccess && (
-              <div className="space-y-3">
-                <div className="p-4 bg-gray-50 rounded-lg">
-                  <h4 className="font-medium text-gray-900 mb-2">推荐解决方案：</h4>
-                  <div className="space-y-2 text-sm text-gray-700">
-                    <p><strong>方案1：使用支持的浏览器</strong></p>
-                    <ul className="list-disc list-inside ml-2 space-y-1">
-                      <li>Google Chrome 86 或更高版本</li>
-                      <li>Microsoft Edge 86 或更高版本</li>
-                    </ul>
-                    
-                    <p className="mt-3"><strong>方案2：配置浏览器"下载前询问保存位置"</strong></p>
-                    <p className="text-gray-600">在浏览器设置中启用此选项后，每次下载文件都会弹出保存对话框。</p>
-                    
-                    <div className="mt-2 space-y-2">
-                      <div>
-                        <p className="font-medium">Chrome/Edge 设置方法：</p>
-                        <ol className="list-decimal list-inside ml-2 space-y-1 text-gray-600">
-                          <li>打开浏览器设置（地址栏输入 chrome://settings/）</li>
-                          <li>搜索"下载"</li>
-                          <li>开启"下载前询问每个文件的保存位置"选项</li>
-                        </ol>
-                      </div>
-                      
-                      <div>
-                        <p className="font-medium">Firefox 设置方法：</p>
-                        <ol className="list-decimal list-inside ml-2 space-y-1 text-gray-600">
-                          <li>打开浏览器设置（地址栏输入 about:preferences）</li>
-                          <li>在"常规"标签页找到"下载"部分</li>
-                          <li>选择"总是询问您要将文件保存到何处"</li>
-                        </ol>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <div className="p-4 bg-blue-50 rounded-lg">
-              <h4 className="font-medium text-blue-900 mb-2">当前导出行为：</h4>
-              <div className="space-y-1 text-sm text-blue-800">
-                <p>• <strong>导出当前显示数据</strong>：直接保存到默认下载文件夹（数据量小，速度快）</p>
-                <p>• <strong>导出全部数据</strong>：{supportsFileSystemAccess ? '弹出保存对话框，可选择保存位置' : '保存到默认下载文件夹'}（数据量大，可能需要处理时间）</p>
-              </div>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button onClick={() => setShowBrowserTipDialog(false)}>
-              我知道了
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
+        {/* 使用说明 */}
+        <div className="text-xs text-gray-500 bg-gray-50 p-3 rounded-lg space-y-1">
+          <p><strong>导出说明：</strong></p>
+          <p>• <strong>当前显示数据</strong>：导出当前筛选和范围设置下的数据，速度快，适合预览结果</p>
+          <p>• <strong>导出全部数据</strong>：{filters.length > 0 ? '导出应用筛选条件后的完整数据集' : '导出完整的数据集，包含所有行'}，大数据量时会分批处理避免卡死</p>
+          <p>• 导出文件仅包含当前可见的列，隐藏的列不会被导出</p>
+          <p>• 大数据量（超过5000行）导出时请耐心等待，系统会显示进度条</p>
+          {filters.length > 0 && (
+            <p className="text-blue-600 font-medium">• 当前有筛选条件时，"导出全部数据"将只导出符合筛选条件的数据</p>
+          )}
+        </div>
+      </CardContent>
+    </Card>
   );
 };
 
