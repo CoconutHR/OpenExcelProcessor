@@ -15,8 +15,6 @@
 //     .expect("error while running tauri application");
 // }
 
-
-use tauri::{Manager, Emitter};
 use std::path::PathBuf;
 
 #[tauri::command]
