@@ -11,5 +11,87 @@
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
+<script>
+  console.log('[Download Monitor] 开始初始化');
+  
+  let checkCount = 0;
+  const checkInterval = setInterval(() => {
+    checkCount++;
+    console.log('[Download Monitor] 检查 __TAURI__:', checkCount, '次');
+    
+    if (window.__TAURI__) {
+      console.log('[Download Monitor] __TAURI__ 已加载！');
+      clearInterval(checkInterval);
+      setupDownloadListener();
+    } else if (checkCount > 50) {
+      console.error('[Download Monitor] __TAURI__ 加载超时');
+      clearInterval(checkInterval);
+    }
+  }, 200);
+  
+  async function setupDownloadListener() {
+    try {
+      // Tauri v2 的 API 结构
+      console.log('[Download Monitor] __TAURI__ 对象:', window.__TAURI__);
+      
+      // 检查可用的 API
+      if (window.__TAURI__.core) {
+        console.log('[Download Monitor] core API 可用');
+      }
+      
+      // 使用 invoke 调用后端命令
+      const { invoke } = window.__TAURI__.core;
+      
+      console.log('[Download Monitor] 设置监听器');
+      
+      document.addEventListener('click', function(e) {
+        console.log('[Download Monitor] 点击:', e.target);
+        
+        let target = e.target;
+        let depth = 0;
+        while (target && target.tagName !== 'A' && depth < 5) {
+          target = target.parentElement;
+          depth++;
+        }
+        
+        if (target && target.tagName === 'A') {
+          const isDownload = target.hasAttribute('download') || 
+                           target.href.includes('download') ||
+                           target.href.startsWith('blob:');
+          
+          console.log('[Download Monitor] 链接检测:', {
+            isDownload,
+            href: target.href,
+            download: target.getAttribute('download')
+          });
+          
+          if (isDownload) {
+            console.log('[Download Monitor] 检测到下载链接');
+            
+            setTimeout(async () => {
+              const result = confirm('文件正在下载...\n\n是否打开下载文件夹？');
+              
+              if (result) {
+                try {
+                  console.log('[Download Monitor] 调用 open_download_folder');
+                  const path = await invoke('open_download_folder');
+                  console.log('[Download Monitor] 文件夹已打开:', path);
+                } catch (err) {
+                  console.error('[Download Monitor] 打开失败:', err);
+                  alert('无法打开下载文件夹: ' + err);
+                }
+              }
+            }, 1000);
+          }
+        }
+      }, true);
+      
+      console.log('[Download Monitor] 监听器设置完成');
+      
+    } catch (error) {
+      console.error('[Download Monitor] 初始化失败:', error);
+    }
+  }
+</script>
   </body>
 </html>
