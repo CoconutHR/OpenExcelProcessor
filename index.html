@@ -1,110 +1,110 @@
-<!doctype html>
-<html lang="zh-CN">
+<!DOCTYPE html>
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="/favicon.png" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Excel 智能处理工具</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <title>Excel数据解析处理器</title>
+    <link rel="icon" type="image/png" href="/favicon.png">
+    <link rel="apple-touch-icon" href="/favicon.png">
+    <link rel="shortcut icon" href="/favicon.png">
     <style>
       /* 下载提示对话框样式 */
       .download-dialog-overlay {
-        display: none;
         position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
+        inset: 0;
         background-color: rgba(0, 0, 0, 0.5);
+        display: none;
+        align-items: center;
+        justify-content: center;
         z-index: 9999;
         animation: fadeIn 0.2s ease-out;
       }
-
+      
       .download-dialog-overlay.show {
         display: flex;
-        align-items: center;
-        justify-content: center;
       }
-
+      
       .download-dialog {
         background: white;
-        border-radius: 0.5rem; /* 改为 0.5rem，与按钮圆角一致 */
-        padding: 24px;
-        max-width: 400px;
-        width: 90%;
+        border-radius: 3px;
         box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
-        animation: scaleIn 0.2s ease-out;
-        font-family: 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        max-width: 28rem;
+        width: 90%;
+        padding: 1.5rem;
+        animation: scaleIn 0.1s ease-out;
       }
-
+      
+      .download-dialog-header {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        margin-bottom: 1rem;
+      }
+      
       .download-dialog-icon {
-        width: 48px;
-        height: 48px;
-        margin: 0 auto 16px;
+        width: 2.5rem;
+        height: 2.5rem;
         background: linear-gradient(135deg, #1f2937 0%, #374151 100%);
-        border-radius: 0.5rem; /* 改为 0.5rem，与按钮圆角一致 */
+        border-radius: 2px;
         display: flex;
         align-items: center;
         justify-content: center;
+        flex-shrink: 0;
       }
-
-      .download-dialog-icon svg {
-        width: 24px;
-        height: 24px;
-        color: white;
-      }
-
+      
       .download-dialog-title {
-        font-size: 18px;
+        font-size: 1.125rem;
         font-weight: 600;
         color: #1f2937;
-        margin-bottom: 12px;
-        text-align: center;
+        margin: 0;
       }
-
-      .download-dialog-message {
-        font-size: 14px;
-        color: #6b7280;
-        margin-bottom: 24px;
-        text-align: center;
+      
+      .download-dialog-content {
+        color: #4b5563;
+        font-size: 0.875rem;
         line-height: 1.5;
+        margin-bottom: 1.5rem;
       }
-
-      .download-dialog-buttons {
+      
+      .download-dialog-actions {
         display: flex;
-        gap: 12px;
+        gap: 0.75rem;
+        justify-content: flex-end;
       }
-
+      
       .download-dialog-button {
-        flex: 1;
-        padding: 10px 16px;
-        border: none;
-        border-radius: 0.5rem; /* 改为 0.5rem，与按钮圆角一致 */
-        font-size: 14px;
+        padding: 0.375rem 1rem;
+        border-radius: 2px;
+        font-size: 0.875rem;
         font-weight: 500;
         cursor: pointer;
-        transition: all 0.2s;
-        font-family: inherit;
+        transition: all 0.1s;
+        border: 1px solid;
+        font-family: 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
       }
-
-      .download-dialog-button-primary {
-        background-color: #1f2937;
+      
+      .download-dialog-button-cancel {
+        background: white;
+        color: #374151;
+        border-color: #d1d5db;
+      }
+      
+      .download-dialog-button-cancel:hover {
+        background: #f9fafb;
+        border-color: #9ca3af;
+      }
+      
+      .download-dialog-button-confirm {
+        background: #1f2937;
         color: white;
+        border-color: #1f2937;
       }
-
-      .download-dialog-button-primary:hover {
-        background-color: #374151;
+      
+      .download-dialog-button-confirm:hover {
+        background: #374151;
+        border-color: #374151;
       }
-
-      .download-dialog-button-secondary {
-        background-color: white;
-        color: #1f2937;
-        border: 1px solid #e5e7eb;
-      }
-
-      .download-dialog-button-secondary:hover {
-        background-color: #f9fafb;
-      }
-
+      
       @keyframes fadeIn {
         from {
           opacity: 0;
@@ -113,7 +113,7 @@
           opacity: 1;
         }
       }
-
+      
       @keyframes scaleIn {
         from {
           opacity: 0;
@@ -130,60 +130,147 @@
     <div id="root"></div>
     
     <!-- 下载提示对话框 -->
-    <div id="downloadDialogOverlay" class="download-dialog-overlay">
+    <div id="download-dialog-overlay" class="download-dialog-overlay">
       <div class="download-dialog">
-        <div class="download-dialog-icon">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-            <polyline points="7 10 12 15 17 10"></polyline>
-            <line x1="12" y1="15" x2="12" y2="3"></line>
-          </svg>
+        <div class="download-dialog-header">
+          <div class="download-dialog-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+          </div>
+          <h3 class="download-dialog-title">文件下载</h3>
         </div>
-        <div class="download-dialog-title">文件下载成功</div>
-        <div class="download-dialog-message">文件已保存到下载文件夹。是否立即打开下载文件夹？</div>
-        <div class="download-dialog-buttons">
-          <button class="download-dialog-button download-dialog-button-secondary" onclick="closeDownloadDialog()">
+        <div class="download-dialog-content">
+          <p>文件已成功下载到本地</p>
+          <p style="margin-top: 2px;">是否打开下载文件夹查看？</p>
+        </div>
+        <div class="download-dialog-actions">
+          <button class="download-dialog-button download-dialog-button-cancel" onclick="closeDownloadDialog()">
             稍后查看
           </button>
-          <button class="download-dialog-button download-dialog-button-primary" onclick="openDownloadsFolder()">
+          <button class="download-dialog-button download-dialog-button-confirm" onclick="confirmOpenFolder()">
             打开文件夹
           </button>
         </div>
       </div>
     </div>
-
+    
     <script type="module" src="/src/main.jsx"></script>
     <script>
+      console.log('[Download Monitor] 开始初始化');
+      
+      let invokeFunction = null;
+      let dialogResolve = null;
+      
       function showDownloadDialog() {
-        const overlay = document.getElementById('downloadDialogOverlay');
-        overlay.classList.add('show');
+        return new Promise((resolve) => {
+          dialogResolve = resolve;
+          const overlay = document.getElementById('download-dialog-overlay');
+          overlay.classList.add('show');
+        });
       }
-
+      
       function closeDownloadDialog() {
-        const overlay = document.getElementById('downloadDialogOverlay');
+        const overlay = document.getElementById('download-dialog-overlay');
         overlay.classList.remove('show');
-      }
-
-      function openDownloadsFolder() {
-        // 尝试打开下载文件夹（仅在某些浏览器中有效）
-        if (window.chrome && chrome.downloads) {
-          chrome.downloads.showDefaultFolder();
-        } else {
-          // 在新标签页中打开下载页面作为备选方案
-          window.open('chrome://downloads/', '_blank');
+        if (dialogResolve) {
+          dialogResolve(false);
+          dialogResolve = null;
         }
-        closeDownloadDialog();
       }
-
+      
+      async function confirmOpenFolder() {
+        closeDownloadDialog();
+        if (dialogResolve) {
+          dialogResolve(true);
+          dialogResolve = null;
+        }
+        
+        try {
+          console.log('[Download Monitor] 调用 open_download_folder');
+          const path = await invokeFunction('open_download_folder');
+          console.log('[Download Monitor] 文件夹已打开:', path);
+        } catch (err) {
+          console.error('[Download Monitor] 打开失败:', err);
+          alert('无法打开下载文件夹: ' + err);
+        }
+      }
+      
       // 点击遮罩层关闭对话框
-      document.getElementById('downloadDialogOverlay').addEventListener('click', function(e) {
+      document.getElementById('download-dialog-overlay').addEventListener('click', function(e) {
         if (e.target === this) {
           closeDownloadDialog();
         }
       });
-
-      // 监听文件下载事件（如果需要的话）
-      // 注意：这需要在实际的下载逻辑中调用 showDownloadDialog()
+      
+      let checkCount = 0;
+      const checkInterval = setInterval(() => {
+        checkCount++;
+        console.log('[Download Monitor] 检查 __TAURI__:', checkCount, '次');
+        
+        if (window.__TAURI__) {
+          console.log('[Download Monitor] __TAURI__ 已加载！');
+          clearInterval(checkInterval);
+          setupDownloadListener();
+        } else if (checkCount > 50) {
+          console.error('[Download Monitor] __TAURI__ 加载超时');
+          clearInterval(checkInterval);
+        }
+      }, 200);
+      
+      async function setupDownloadListener() {
+        try {
+          console.log('[Download Monitor] __TAURI__ 对象:', window.__TAURI__);
+          
+          if (window.__TAURI__.core) {
+            console.log('[Download Monitor] core API 可用');
+          }
+          
+          const { invoke } = window.__TAURI__.core;
+          invokeFunction = invoke;
+          
+          console.log('[Download Monitor] 设置监听器');
+          
+          document.addEventListener('click', function(e) {
+            console.log('[Download Monitor] 点击:', e.target);
+            
+            let target = e.target;
+            let depth = 0;
+            while (target && target.tagName !== 'A' && depth < 5) {
+              target = target.parentElement;
+              depth++;
+            }
+            
+            if (target && target.tagName === 'A') {
+              const isDownload = target.hasAttribute('download') || 
+                               target.href.includes('download') ||
+                               target.href.startsWith('blob:');
+              
+              console.log('[Download Monitor] 链接检测:', {
+                isDownload,
+                href: target.href,
+                download: target.getAttribute('download')
+              });
+              
+              if (isDownload) {
+                console.log('[Download Monitor] 检测到下载链接');
+                
+                setTimeout(async () => {
+                  const result = await showDownloadDialog();
+                  console.log('[Download Monitor] 用户选择:', result);
+                }, 10);
+              }
+            }
+          }, true);
+          
+          console.log('[Download Monitor] 监听器设置完成');
+          
+        } catch (error) {
+          console.error('[Download Monitor] 初始化失败:', error);
+        }
+      }
     </script>
   </body>
 </html>
