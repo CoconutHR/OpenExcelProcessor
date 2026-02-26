@@ -416,7 +416,6 @@ const DataExporter = ({ data, visibleColumns, displayData, fileName, filters = [
           {filters.length > 0 && (
             <p className="text-blue-600 font-medium">• 当前有筛选条件时，"导出全部数据"将只导出符合筛选条件的数据</p>
           )}
-          <p className="text-purple-600 font-medium">• Chrome/Edge 浏览器直接下载，其他浏览器可选择保存路径</p>
         </div>
       </CardContent>
     </Card>
