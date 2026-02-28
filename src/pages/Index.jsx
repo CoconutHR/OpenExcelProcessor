@@ -18,9 +18,10 @@ const Index = () => {
     setFileName(name);
     if (data && data.length > 0) {
       const actualColumns = Object.keys(data[0]).filter(key => key !== '__rowIndex').length;
+      const initialPreviewRows = data.length > 5000 ? 199 : 9;
       setSelectedRange({
         startRow: 0,
-        endRow: Math.min(data.length - 1, 9),
+        endRow: Math.min(data.length - 1, initialPreviewRows),
         startCol: 0,
         endCol: Math.max(0, actualColumns - 1)
       });

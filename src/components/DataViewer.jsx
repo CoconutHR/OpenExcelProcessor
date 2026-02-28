@@ -1,17 +1,23 @@
-
-import { ScrollArea } from '@/components/ui/scroll-area';
 import RangeSelector from '@/components/RangeSelector';
 import { CardContent, Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import ColumnBatchEditDialog from '@/components/ColumnBatchEditDialog';
 import { CollapsibleContent, Collapsible, CollapsibleTrigger } from '@/components/ui/collapsible';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import CellPreviewDialog from '@/components/CellPreviewDialog';
 import DataFilter from '@/components/DataFilter';
 import { Badge } from '@/components/ui/badge';
 import { Eye, Filter, Settings2, Edit, Download } from 'lucide-react';
 import DataExporter from '@/components/DataExporter';
 import { Button } from '@/components/ui/button';
+
+const ROW_HEIGHT = 40;
+const VIRTUAL_OVERSCAN = 12;
+const VIRTUAL_THRESHOLD = 200;
+const COLUMN_BATCH_SIZE = 1500;
+
+const yieldToMain = () => new Promise(resolve => setTimeout(resolve, 0));
+
 const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
   const [selectedCell, setSelectedCell] = useState(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -23,8 +29,10 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [filters, setFilters] = useState([]);
+  const [tableScrollTop, setTableScrollTop] = useState(0);
 
-  // 获取所有可用的列
+  const tableContainerRef = useRef(null);
+
   const allColumns = useMemo(() => {
     if (!data || data.length === 0) return [];
     const { startCol, endCol } = range;
@@ -32,11 +40,10 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
     return allCols.slice(startCol, endCol + 1);
   }, [data, range]);
 
-  // 当数据变化时，自动更新列范围以包含所有新列
   useEffect(() => {
     if (data && data.length > 0 && onRangeChange) {
       const totalColumns = Object.keys(data[0]).filter(key => key !== '__rowIndex').length;
-      
+
       if (totalColumns > range.endCol + 1) {
         const newRange = {
           ...range,
@@ -47,8 +54,7 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
     }
   }, [data, range, onRangeChange]);
 
-  // 初始化列显示状态（默认全部显示）
-  React.useEffect(() => {
+  useEffect(() => {
     if (allColumns.length > 0) {
       const initialVisibility = {};
       allColumns.forEach(col => {
@@ -58,7 +64,6 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
     }
   }, [allColumns]);
 
-  // 当数据变化时，更新选中的单元格数据
   useEffect(() => {
     if (selectedCell && data && data.length > 0) {
       const { rowIndex, columnName } = selectedCell;
@@ -66,20 +71,19 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
         setSelectedCell(prev => ({
           ...prev,
           content: data[rowIndex][columnName],
-          columnName: columnName,
-          allColumns: allColumns
+          columnName,
+          allColumns
         }));
       }
     }
   }, [data, selectedCell?.rowIndex, selectedCell?.columnName, allColumns]);
 
-  // 应用筛选条件 - 修复筛选逻辑
   const applyFilters = useCallback((row) => {
     if (filters.length === 0) return true;
 
     return filters.every(filter => {
-      const cellValue = String(row[filter.column] || '');
-      
+      const cellValue = String(row?.[filter.column] || '');
+
       switch (filter.type) {
         case 'not_empty':
           return cellValue.trim() !== '';
@@ -106,33 +110,63 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
     });
   }, [filters]);
 
-  // 获取显示的数据 - 修复筛选应用
-  const displayData = useMemo(() => {
+  const displayRowIndexes = useMemo(() => {
     if (!data || data.length === 0) return [];
 
-    const { startRow, endRow } = range;
-    
-    // 根据范围选择行并提取对应列的数据
-    const rangeData = data.slice(startRow, endRow + 1).map((row, index) => {
-      const filteredRow = { __rowIndex: startRow + index };
-      allColumns.forEach(col => {
-        filteredRow[col] = row[col];
-      });
-      return filteredRow;
-    });
+    const start = Math.max(0, range.startRow);
+    const end = Math.min(data.length - 1, range.endRow);
+    if (end < start) return [];
 
-    // 应用筛选条件 - 正确传递每一行数据
-    const filteredData = rangeData.filter(row => applyFilters(row));
-    
-    return filteredData;
-  }, [data, range, allColumns, applyFilters]);
+    const result = [];
+    for (let i = start; i <= end; i++) {
+      if (applyFilters(data[i])) {
+        result.push(i);
+      }
+    }
 
-  // 获取可见的列
+    return result;
+  }, [data, range.startRow, range.endRow, applyFilters]);
+
   const visibleColumnsList = useMemo(() => {
     return allColumns.filter(col => visibleColumns[col]);
   }, [allColumns, visibleColumns]);
 
-  const handleCellClick = (content, rowIndex, columnName, colIndex) => {
+  const shouldVirtualize = displayRowIndexes.length > VIRTUAL_THRESHOLD;
+  const viewportHeight = shouldVirtualize
+    ? 560
+    : Math.min(560, Math.max(240, displayRowIndexes.length * ROW_HEIGHT + 2));
+
+  const virtualStartIndex = shouldVirtualize
+    ? Math.max(0, Math.floor(tableScrollTop / ROW_HEIGHT) - VIRTUAL_OVERSCAN)
+    : 0;
+
+  const virtualVisibleCount = shouldVirtualize
+    ? Math.ceil(viewportHeight / ROW_HEIGHT) + VIRTUAL_OVERSCAN * 2
+    : displayRowIndexes.length;
+
+  const virtualEndIndex = shouldVirtualize
+    ? Math.min(displayRowIndexes.length, virtualStartIndex + virtualVisibleCount)
+    : displayRowIndexes.length;
+
+  const renderRowIndexes = shouldVirtualize
+    ? displayRowIndexes.slice(virtualStartIndex, virtualEndIndex)
+    : displayRowIndexes;
+
+  const topSpacerHeight = shouldVirtualize ? virtualStartIndex * ROW_HEIGHT : 0;
+  const bottomSpacerHeight = shouldVirtualize ? (displayRowIndexes.length - virtualEndIndex) * ROW_HEIGHT : 0;
+
+  const handleTableScroll = useCallback((e) => {
+    setTableScrollTop(e.currentTarget.scrollTop);
+  }, []);
+
+  useEffect(() => {
+    setTableScrollTop(0);
+    if (tableContainerRef.current) {
+      tableContainerRef.current.scrollTop = 0;
+    }
+  }, [range.startRow, range.endRow, filters, visibleColumnsList.length]);
+
+  const handleCellClick = (content, rowIndex, columnName) => {
     const cellData = {
       content,
       rowIndex,
@@ -141,26 +175,27 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
         row: rowIndex + 1,
         col: range.startCol + allColumns.indexOf(columnName) + 1
       },
-      allColumns: allColumns
+      allColumns
     };
     setSelectedCell(cellData);
     setIsDialogOpen(true);
   };
 
-  // 处理表头点击 - 列批量编辑
   const handleColumnHeaderClick = (columnName) => {
-    const columnSampleData = data.map((row, index) => ({
-      rowIndex: index,
-      content: row[columnName]
-    }));
+    const sampleLimit = Math.min(data.length, 1000);
+    const columnSampleData = [];
+    for (let i = 0; i < sampleLimit; i++) {
+      columnSampleData.push({
+        rowIndex: i,
+        content: data[i]?.[columnName]
+      });
+    }
 
-    const columnData = {
+    setSelectedColumnData({
       columnName,
       sampleData: columnSampleData,
       totalRows: data.length
-    };
-
-    setSelectedColumnData(columnData);
+    });
     setIsColumnEditOpen(true);
   };
 
@@ -201,76 +236,92 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
     if (!onDataChange) return;
 
     const updatedData = [...data];
-    
+
     if (type === 'content') {
-      const actualRowIndex = displayData.find(row => row.__rowIndex === rowIndex)?.__rowIndex ?? rowIndex;
-      if (updatedData[actualRowIndex]) {
-        updatedData[actualRowIndex] = {
-          ...updatedData[actualRowIndex],
+      if (updatedData[rowIndex]) {
+        updatedData[rowIndex] = {
+          ...updatedData[rowIndex],
           [columnName]: newValue
         };
       }
     } else if (type === 'column') {
-      updatedData.forEach(row => {
+      for (let i = 0; i < updatedData.length; i++) {
+        const row = updatedData[i];
         if (row[columnName] !== undefined) {
           const originalKeys = Object.keys(row);
           const newRow = {};
-          
-          originalKeys.forEach(key => {
+
+          for (let j = 0; j < originalKeys.length; j++) {
+            const key = originalKeys[j];
             if (key === columnName) {
               newRow[newValue] = row[key];
             } else {
               newRow[key] = row[key];
             }
-          });
-          
-          Object.keys(row).forEach(key => delete row[key]);
-          Object.assign(row, newRow);
+          }
+
+          updatedData[i] = newRow;
         }
-      });
+      }
     }
-    
+
     onDataChange(updatedData);
   };
 
-  const handleColumnBatchEdit = (columnName, operationType, params) => {
+  const handleColumnBatchEdit = useCallback(async (columnName, operationType, params) => {
     if (!onDataChange) return;
 
     const updatedData = [...data];
-    
+
     if (operationType === 'prefix') {
       const { prefixText, suffixText } = params;
       if (!prefixText && !suffixText) return;
-      
-      updatedData.forEach(row => {
-        if (row[columnName] !== undefined) {
-          const originalContent = row[columnName] || '';
-          row[columnName] = `${prefixText}${originalContent}${suffixText}`;
+
+      for (let i = 0; i < updatedData.length; i += COLUMN_BATCH_SIZE) {
+        const end = Math.min(i + COLUMN_BATCH_SIZE, updatedData.length);
+        for (let j = i; j < end; j++) {
+          const row = updatedData[j];
+          if (row[columnName] !== undefined) {
+            const originalContent = row[columnName] || '';
+            row[columnName] = `${prefixText}${originalContent}${suffixText}`;
+          }
         }
-      });
+
+        if (end < updatedData.length) {
+          await yieldToMain();
+        }
+      }
     } else if (operationType === 'replace') {
       const { findText, replaceText } = params;
       if (findText === '') return;
-      
-      updatedData.forEach(row => {
-        if (row[columnName] !== undefined) {
-          const originalContent = String(row[columnName] || '');
-          row[columnName] = originalContent.split(findText).join(replaceText);
+
+      for (let i = 0; i < updatedData.length; i += COLUMN_BATCH_SIZE) {
+        const end = Math.min(i + COLUMN_BATCH_SIZE, updatedData.length);
+        for (let j = i; j < end; j++) {
+          const row = updatedData[j];
+          if (row[columnName] !== undefined) {
+            const originalContent = String(row[columnName] || '');
+            row[columnName] = originalContent.split(findText).join(replaceText);
+          }
         }
-      });
+
+        if (end < updatedData.length) {
+          await yieldToMain();
+        }
+      }
     }
-    
+
     onDataChange(updatedData);
-  };
+  }, [data, onDataChange]);
 
   const getButtonVariant = (isOpen) => {
-    return isOpen ? "default" : "outline";
+    return isOpen ? 'default' : 'outline';
   };
 
   const getButtonClassName = (isOpen) => {
     return `w-full flex items-center justify-center gap-2 transition-all duration-200 ${
-      isOpen 
-        ? 'bg-gray-900 text-white hover:bg-gray-800 border-gray-900' 
+      isOpen
+        ? 'bg-gray-900 text-white hover:bg-gray-800 border-gray-900'
         : 'hover:bg-gray-50 hover:border-gray-400 border-gray-300 text-gray-700'
     }`;
   };
@@ -285,14 +336,13 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
 
   return (
     <div className="w-full space-y-4 p-6">
-      {/* 数据统计信息 */}
       <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-gray-100">
         <div className="flex flex-wrap gap-3">
           <Badge variant="secondary" className="bg-gray-100 text-gray-700 border-gray-200">
             总行数: {data.length}
           </Badge>
           <Badge variant="secondary" className="bg-gray-100 text-gray-700 border-gray-200">
-            显示行数: {displayData.length}
+            显示行数: {displayRowIndexes.length}
           </Badge>
           <Badge variant="secondary" className="bg-gray-100 text-gray-700 border-gray-200">
             可见列数: {visibleColumnsList.length}/{allColumns.length}
@@ -310,13 +360,12 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
         </div>
       </div>
 
-      {/* 控制按钮区域 */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
         <div className="w-full">
           <Collapsible open={isRangeSettingsOpen} onOpenChange={setIsRangeSettingsOpen}>
             <CollapsibleTrigger asChild>
-              <Button 
-                variant={getButtonVariant(isRangeSettingsOpen)} 
+              <Button
+                variant={getButtonVariant(isRangeSettingsOpen)}
                 className={getButtonClassName(isRangeSettingsOpen)}
               >
                 <Settings2 className="h-4 w-4" />
@@ -329,8 +378,8 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
         <div className="w-full">
           <Collapsible open={isColumnSettingsOpen} onOpenChange={setIsColumnSettingsOpen}>
             <CollapsibleTrigger asChild>
-              <Button 
-                variant={getButtonVariant(isColumnSettingsOpen)} 
+              <Button
+                variant={getButtonVariant(isColumnSettingsOpen)}
                 className={getButtonClassName(isColumnSettingsOpen)}
               >
                 <Eye className="h-4 w-4" />
@@ -346,15 +395,15 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
         <div className="w-full">
           <Collapsible open={isFilterOpen} onOpenChange={setIsFilterOpen}>
             <CollapsibleTrigger asChild>
-              <Button 
-                variant={getButtonVariant(isFilterOpen)} 
+              <Button
+                variant={getButtonVariant(isFilterOpen)}
                 className={getButtonClassName(isFilterOpen)}
               >
                 <Filter className="h-4 w-4" />
                 数据筛选
                 {filters.length > 0 && (
-                  <Badge 
-                    variant={isFilterOpen ? "secondary" : "default"} 
+                  <Badge
+                    variant={isFilterOpen ? 'secondary' : 'default'}
                     className={`ml-1 ${isFilterOpen ? 'bg-white text-gray-900' : 'bg-gray-100 text-gray-700'}`}
                   >
                     {filters.length}
@@ -368,8 +417,8 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
         <div className="w-full">
           <Collapsible open={isExportOpen} onOpenChange={setIsExportOpen}>
             <CollapsibleTrigger asChild>
-              <Button 
-                variant={getButtonVariant(isExportOpen)} 
+              <Button
+                variant={getButtonVariant(isExportOpen)}
                 className={getButtonClassName(isExportOpen)}
               >
                 <Download className="h-4 w-4" />
@@ -380,7 +429,6 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
         </div>
       </div>
 
-      {/* 折叠内容区域 */}
       <div className="space-y-3">
         <Collapsible open={isRangeSettingsOpen} onOpenChange={setIsRangeSettingsOpen}>
           <CollapsibleContent>
@@ -453,7 +501,7 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
             <DataExporter
               data={data}
               visibleColumns={visibleColumnsList}
-              displayData={displayData}
+              displayRowIndexes={displayRowIndexes}
               fileName={fileName}
               filters={filters}
             />
@@ -461,18 +509,22 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
         </Collapsible>
       </div>
 
-      {/* 数据表格 */}
       <Card className="border-gray-200">
         <CardContent className="p-0">
-          <div className="overflow-x-auto">
+          <div
+            ref={tableContainerRef}
+            className="overflow-auto"
+            onScroll={handleTableScroll}
+            style={{ maxHeight: `${viewportHeight}px` }}
+          >
             <div className="min-w-full">
               <table className="w-full border-collapse">
-                <thead>
+                <thead className="sticky top-0 z-20">
                   <tr className="bg-gray-50 border-b border-gray-200">
-                    <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900 border-r border-gray-200 sticky left-0 bg-gray-50 z-10 min-w-[80px] h-12">
+                    <th className="px-4 py-3 text-left text-sm font-semibold text-gray-900 border-r border-gray-200 sticky left-0 bg-gray-50 z-30 min-w-[80px] h-12">
                       行号
                     </th>
-                    {visibleColumnsList.map((column, index) => (
+                    {visibleColumnsList.map((column) => (
                       <th
                         key={column}
                         className="px-4 py-3 text-left text-sm font-semibold text-gray-900 border-r border-gray-200 min-w-[150px] max-w-[200px] cursor-pointer hover:bg-gray-100 transition-colors group h-12"
@@ -493,38 +545,54 @@ const DataViewer = ({ data, range, onDataChange, onRangeChange, fileName }) => {
                   </tr>
                 </thead>
                 <tbody>
-                  {displayData.map((row, rowIndex) => (
-                    <tr
-                      key={row.__rowIndex}
-                      className={`border-b border-gray-100 hover:bg-gray-50 h-10 ${
-                        rowIndex % 2 === 0 ? 'bg-white' : 'bg-gray-25'
-                      }`}
-                    >
-                      <td className="px-4 py-2 text-sm font-medium text-gray-600 border-r border-gray-200 sticky left-0 bg-inherit z-10 h-10">
-                        {row.__rowIndex + 1}
-                      </td>
-                      {visibleColumnsList.map((column, colIndex) => (
-                        <td
-                          key={`${row.__rowIndex}-${column}`}
-                          className="px-4 py-2 text-sm text-gray-900 border-r border-gray-200 min-w-[150px] max-w-[200px] cursor-pointer hover:bg-gray-50 transition-colors h-10"
-                          onClick={() => handleCellClick(row[column], row.__rowIndex, column, colIndex)}
-                        >
-                          <div className="truncate leading-6 h-6 overflow-hidden">
-                            {row[column] !== null && row[column] !== undefined && row[column] !== '' ? 
-                              String(row[column]) : 
-                              <span className="text-gray-400 italic">空</span>
-                            }
-                          </div>
-                        </td>
-                      ))}
+                  {topSpacerHeight > 0 && (
+                    <tr style={{ height: `${topSpacerHeight}px` }}>
+                      <td colSpan={visibleColumnsList.length + 1} className="p-0 border-0" />
                     </tr>
-                  ))}
+                  )}
+
+                  {renderRowIndexes.map((actualRowIndex, idx) => {
+                    const row = data[actualRowIndex] || {};
+                    const visualIndex = shouldVirtualize ? virtualStartIndex + idx : idx;
+                    const rowBgClass = visualIndex % 2 === 0 ? 'bg-white' : 'bg-gray-25';
+
+                    return (
+                      <tr
+                        key={actualRowIndex}
+                        className={`border-b border-gray-100 hover:bg-gray-50 h-10 ${rowBgClass}`}
+                      >
+                        <td className={`px-4 py-2 text-sm font-medium text-gray-600 border-r border-gray-200 sticky left-0 z-10 h-10 ${rowBgClass}`}>
+                          {actualRowIndex + 1}
+                        </td>
+                        {visibleColumnsList.map((column, colIndex) => (
+                          <td
+                            key={`${actualRowIndex}-${column}`}
+                            className="px-4 py-2 text-sm text-gray-900 border-r border-gray-200 min-w-[150px] max-w-[200px] cursor-pointer hover:bg-gray-50 transition-colors h-10"
+                            onClick={() => handleCellClick(row[column], actualRowIndex, column, colIndex)}
+                          >
+                            <div className="truncate leading-6 h-6 overflow-hidden">
+                              {row[column] !== null && row[column] !== undefined && row[column] !== ''
+                                ? String(row[column])
+                                : <span className="text-gray-400 italic">空</span>
+                              }
+                            </div>
+                          </td>
+                        ))}
+                      </tr>
+                    );
+                  })}
+
+                  {bottomSpacerHeight > 0 && (
+                    <tr style={{ height: `${bottomSpacerHeight}px` }}>
+                      <td colSpan={visibleColumnsList.length + 1} className="p-0 border-0" />
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
           </div>
-          
-          {displayData.length === 0 && (
+
+          {displayRowIndexes.length === 0 && (
             <div className="text-center py-8 text-gray-500">
               <p>没有符合筛选条件的数据</p>
             </div>

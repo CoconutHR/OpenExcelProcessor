@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
@@ -295,9 +295,11 @@ const DataExporter = ({ data, visibleColumns, displayData, fileName, filters = [
   };
 
   // 计算筛选后的数据量
-  const filteredDataCount = filters.length > 0 
-    ? data.filter(row => applyFilters(row)).length 
-    : data.length;
+  const filteredDataCount = useMemo(() => {
+    if (!data || data.length === 0) return 0;
+    if (filters.length === 0) return data.length;
+    return data.filter(row => applyFilters(row)).length;
+  }, [data, filters]);
 
   return (
     <Card>

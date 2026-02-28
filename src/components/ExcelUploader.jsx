@@ -3,6 +3,18 @@ import { FileSpreadsheet, Upload, AlertCircle } from 'lucide-react';
 import React, { useCallback, useState } from 'react';
 import { AlertDescription, Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+
+const CHUNK_SIZE = 800;
+
+const yieldToMain = () => new Promise(resolve => setTimeout(resolve, 0));
+
+const normalizeCellValue = (cell) => {
+  if (!cell) return '';
+  if (cell.w !== undefined && cell.w !== null) return String(cell.w);
+  if (cell.v === undefined || cell.v === null) return '';
+  return String(cell.v);
+};
+
 const ExcelUploader = ({ onFileUpload }) => {
   const [isDragging, setIsDragging] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -11,24 +23,22 @@ const ExcelUploader = ({ onFileUpload }) => {
   const processFile = useCallback(async (file) => {
     if (!file) return;
 
-    // 验证文件类型
     const validTypes = [
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       'application/vnd.ms-excel',
       '.xlsx',
       '.xls'
     ];
-    
-    const isValidType = validTypes.some(type => 
+
+    const isValidType = validTypes.some(type =>
       file.type === type || file.name.toLowerCase().endsWith(type)
     );
 
     if (!isValidType) {
-      setError('请上传有效的 Excel 文件 (.xlsx 或 .xls)');
+      setError('请上���有效的 Excel 文件 (.xlsx 或 .xls)');
       return;
     }
 
-    // 验证文件大小 (100MB)
     if (file.size > 100 * 1024 * 1024) {
       setError('文件大小不能超过 100MB');
       return;
@@ -39,33 +49,89 @@ const ExcelUploader = ({ onFileUpload }) => {
 
     try {
       const arrayBuffer = await file.arrayBuffer();
-      const workbook = XLSX.read(arrayBuffer, { type: 'array' });
-      
-      // 获取第一个工作表
-      const firstSheetName = workbook.SheetNames[0];
-      const worksheet = workbook.Sheets[firstSheetName];
-      
-      // 转换为 JSON 格式
-      const jsonData = XLSX.utils.sheet_to_json(worksheet, { 
-        header: 1,
-        defval: '',
-        raw: false
+      await yieldToMain();
+
+      const workbook = XLSX.read(arrayBuffer, {
+        type: 'array',
+        cellFormula: false,
+        cellHTML: false,
+        cellStyles: false,
+        cellNF: false,
+        sheetStubs: false,
+        raw: false,
+        WTF: false,
       });
 
-      // 过滤空行
-      const filteredData = jsonData.filter(row => 
-        row.some(cell => cell !== null && cell !== undefined && cell !== '')
-      );
+      const firstSheetName = workbook.SheetNames?.[0];
+      const worksheet = firstSheetName ? workbook.Sheets[firstSheetName] : null;
 
-      // 转换为对象数组格式，便于处理
-      const headers = filteredData[0] || [];
-      const dataRows = filteredData.slice(1).map((row, index) => {
-        const rowObj = { __rowIndex: index };
-        headers.forEach((header, colIndex) => {
-          rowObj[header || `列${colIndex + 1}`] = row[colIndex] || '';
-        });
-        return rowObj;
+      if (!worksheet || !worksheet['!ref']) {
+        setError('文件内容为空，请检查文件');
+        return;
+      }
+
+      const range = XLSX.utils.decode_range(worksheet['!ref']);
+      const colIndexes = [];
+      const colLetters = [];
+
+      for (let c = range.s.c; c <= range.e.c; c++) {
+        colIndexes.push(c);
+        colLetters.push(XLSX.utils.encode_col(c));
+      }
+
+      const isRowEmpty = (rowIndex) => {
+        const rowNum = rowIndex + 1;
+        for (let i = 0; i < colLetters.length; i++) {
+          const cell = worksheet[`${colLetters[i]}${rowNum}`];
+          if (normalizeCellValue(cell) !== '') return false;
+        }
+        return true;
+      };
+
+      let headerRowIndex = range.s.r;
+      while (headerRowIndex <= range.e.r && isRowEmpty(headerRowIndex)) {
+        headerRowIndex += 1;
+      }
+
+      if (headerRowIndex > range.e.r) {
+        setError('文件内容为空，请检查文件');
+        return;
+      }
+
+      const headerRowNumber = headerRowIndex + 1;
+      const headers = colIndexes.map((c, idx) => {
+        const cell = worksheet[`${colLetters[idx]}${headerRowNumber}`];
+        const value = normalizeCellValue(cell).trim();
+        return value || `列${c - range.s.c + 1}`;
       });
+
+      const dataRows = [];
+
+      for (let start = headerRowIndex + 1; start <= range.e.r; start += CHUNK_SIZE) {
+        const end = Math.min(start + CHUNK_SIZE - 1, range.e.r);
+
+        for (let r = start; r <= end; r++) {
+          const rowNum = r + 1;
+          let hasValue = false;
+          const rowObj = {};
+
+          for (let i = 0; i < headers.length; i++) {
+            const cell = worksheet[`${colLetters[i]}${rowNum}`];
+            const value = normalizeCellValue(cell);
+            if (value !== '') hasValue = true;
+            rowObj[headers[i] || `列${i + 1}`] = value;
+          }
+
+          if (hasValue) {
+            rowObj.__rowIndex = dataRows.length;
+            dataRows.push(rowObj);
+          }
+        }
+
+        if (end < range.e.r) {
+          await yieldToMain();
+        }
+      }
 
       onFileUpload(dataRows, file.name);
     } catch (err) {
@@ -79,7 +145,7 @@ const ExcelUploader = ({ onFileUpload }) => {
   const handleDrop = useCallback((e) => {
     e.preventDefault();
     setIsDragging(false);
-    
+
     const files = Array.from(e.dataTransfer.files);
     if (files.length > 0) {
       processFile(files[0]);
@@ -108,8 +174,8 @@ const ExcelUploader = ({ onFileUpload }) => {
       <div
         className={`
           border border-dashed rounded-lg p-8 text-center transition-all duration-200
-          ${isDragging 
-            ? 'border-gray-300 bg-gray-50' 
+          ${isDragging
+            ? 'border-gray-300 bg-gray-50'
             : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50'
           }
           ${isLoading ? 'opacity-50 pointer-events-none' : ''}
@@ -130,7 +196,7 @@ const ExcelUploader = ({ onFileUpload }) => {
               <FileSpreadsheet className="h-8 w-8 text-gray-600" />
             )}
           </div>
-          
+
           <div>
             <h3 className="text-lg font-semibold text-gray-900 mb-2">
               {isLoading ? '正在解析文件...' : '上传 Excel 文件'}
