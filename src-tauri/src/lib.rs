@@ -847,7 +847,7 @@ async fn extract_key_value_pairs(
         }
         row[target_col_idx] = extracted_values.join(&separator);
         
-        excel.modified_rows.insert(current_data_row, row);
+        excel.modified_rows。insert(current_data_row, row);
         current_data_row += 1;
     }
 
@@ -1510,7 +1510,7 @@ async fn export_excel_file(
                 };
                 // CSV 转义
                 if val.contains(',') || val.contains('"') || val.contains('\n') {
-                    values.push(format!("\"{}\"", val.replace('"', """")));
+                    values.push(format!("\"{}\"", val.replace('"', "\"\"")));
                 } else {
                     values.push(val.to_string());
                 }
@@ -1518,7 +1518,7 @@ async fn export_excel_file(
                 values.push(String::new());
             }
         }
-        csv_content.push_str(&values.join(","));
+        csv_content.push_str(&values.join("，"));
         csv_content.push('\n');
     }
 
