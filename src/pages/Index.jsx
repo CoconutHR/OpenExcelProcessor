@@ -2,28 +2,26 @@ import React, { useState, useCallback } from 'react';
 import { Upload, FileSpreadsheet, Download, Eye, Settings, Filter } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ExcelUploader from '@/components/ExcelUploader';
 import DataViewer from '@/components/DataViewer';
 import DataExtractor from '@/components/DataExtractor';
 import RangeSelector from '@/components/RangeSelector';
 
 const Index = () => {
-  const [excelData, setExcelData] = useState(null);
+  const [fileMeta, setFileMeta] = useState(null);
   const [selectedRange, setSelectedRange] = useState({ startRow: 0, endRow: 0, startCol: 0, endCol: 0 });
   const [fileName, setFileName] = useState('');
 
-  const handleFileUpload = useCallback((data, name) => {
-    setExcelData(data);
+  const handleFileUpload = useCallback((meta, name) => {
+    setFileMeta(meta);
     setFileName(name);
-    if (data && data.length > 0) {
-      const actualColumns = Object.keys(data[0]).filter(key => key !== '__rowIndex').length;
-      const initialPreviewRows = data.length > 5000 ? 199 : 9;
+    if (meta && meta.total_rows > 0) {
+      const initialPreviewRows = meta.total_rows > 5000 ? 199 : 9;
       setSelectedRange({
         startRow: 0,
-        endRow: Math.min(data.length - 1, initialPreviewRows),
+        endRow: Math.min(meta.total_rows - 1, initialPreviewRows),
         startCol: 0,
-        endCol: Math.max(0, actualColumns - 1)
+        endCol: Math.max(0, meta.total_cols - 1)
       });
     }
   }, []);
@@ -32,8 +30,8 @@ const Index = () => {
     setSelectedRange(range);
   }, []);
 
-  const handleDataChange = useCallback((newData) => {
-    setExcelData(newData);
+  const handleStateChange = useCallback((newMeta) => {
+    setFileMeta(newMeta);
   }, []);
 
   return (
@@ -55,7 +53,7 @@ const Index = () => {
         </div>
 
         {/* 功能特性卡片 */}
-        {!excelData && (
+        {!fileMeta && (
           <div className="grid md:grid-cols-3 gap-6 mb-8">
             <Card className="border-gray-200 hover:border-gray-300 transition-colors card-solid-bg">
               <CardHeader className="pb-3">
@@ -65,7 +63,7 @@ const Index = () => {
                 <CardTitle className="text-lg text-gray-900">快速上传</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-gray-600 text-sm">支持 .xlsx、.xls 格式文件，拖拽或点击上传</p>
+                <p className="text-gray-600 text-sm">支持 .xlsx、.xls、.csv 格式文件，拖拽或点击上传</p>
               </CardContent>
             </Card>
 
@@ -97,8 +95,8 @@ const Index = () => {
 
         {/* 主要内容区域 */}
         <div className="w-full">
-          {!excelData ? (
-            <Card 
+          {!fileMeta ? (
+            <Card
               className="card-solid-bg"
               style={{
                 border: '1px dashed rgb(229, 231, 235)',
@@ -129,7 +127,7 @@ const Index = () => {
                   <Button
                     variant="outline"
                     onClick={() => {
-                      setExcelData(null);
+                      setFileMeta(null);
                       setFileName('');
                     }}
                     className="border-gray-300 text-gray-700 hover:bg-gray-50"
@@ -138,10 +136,10 @@ const Index = () => {
                   </Button>
                 </CardHeader>
                 <CardContent className="p-0">
-                  <DataViewer 
-                    data={excelData} 
-                    range={selectedRange} 
-                    onDataChange={handleDataChange}
+                  <DataViewer
+                    fileMeta={fileMeta}
+                    range={selectedRange}
+                    onStateChange={handleStateChange}
                     onRangeChange={handleRangeChange}
                     fileName={fileName}
                   />
@@ -150,9 +148,9 @@ const Index = () => {
 
               {/* 数据处理工具区域 */}
               <div className="card-solid-bg rounded-lg">
-                <DataExtractor 
-                  data={excelData}
-                  onDataChange={handleDataChange}
+                <DataExtractor
+                  fileMeta={fileMeta}
+                  onStateChange={handleStateChange}
                   selectedRange={selectedRange}
                 />
               </div>
@@ -162,7 +160,7 @@ const Index = () => {
 
         {/* 底部信息 */}
         <div className="text-center mt-12 text-gray-500 text-sm card-solid-bg rounded-lg p-4 border border-gray-200">
-          <p>支持的文件格式: .xlsx, .xls | 最大文件大小: 100MB | 单击单元格查看详情，在预览窗口双击编辑</p>
+          <p>支持的文件格式: .xlsx, .xls, .csv | 大文件高效处理 | 单击单元格查看详情，在预览窗口双击编辑</p>
         </div>
       </div>
     </div>

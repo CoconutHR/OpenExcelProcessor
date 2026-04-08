@@ -6,8 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { RotateCcw, Eye, RefreshCw } from 'lucide-react';
 
-const RangeSelector = ({ data, range, onRangeChange }) => {
-  if (!data || data.length === 0) {
+const RangeSelector = ({ fileMeta, range, onRangeChange }) => {
+  if (!fileMeta || fileMeta.total_rows === 0) {
     return (
       <div className="text-center py-8 text-gray-500">
         <p>请先上传数据文件</p>
@@ -15,9 +15,9 @@ const RangeSelector = ({ data, range, onRangeChange }) => {
     );
   }
 
-  const maxRows = data.length;
-  const maxCols = data[0] ? Object.keys(data[0]).filter(key => key !== '__rowIndex').length : 0;
-  const columns = data[0] ? Object.keys(data[0]).filter(key => key !== '__rowIndex') : [];
+  const maxRows = fileMeta.total_rows;
+  const maxCols = fileMeta.total_cols;
+  const headers = fileMeta.headers;
 
   const handleRangeChange = (field, value) => {
     const numValue = parseInt(value) || 0;

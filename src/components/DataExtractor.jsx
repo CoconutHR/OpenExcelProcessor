@@ -1,4 +1,3 @@
-
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import { CardContent, CardHeader, Card, CardTitle } from '@/components/ui/card';
@@ -13,7 +12,9 @@ import { SelectItem, Select, SelectContent, SelectValue, SelectTrigger } from '@
 import { Sparkles, Check, Columns, FileText, ArrowRight, Trash2, Type, Copy, Search, X, AlertCircle, Plus, Download, Layers, Key, Settings } from 'lucide-react';
 import { AlertDescription, Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-const DataExtractor = ({ data, onDataChange, selectedRange }) => {
+import { invoke } from '@tauri-apps/api/core';
+
+const DataExtractor = ({ fileMeta, onStateChange, selectedRange }) => {
   const [extractionType, setExtractionType] = useState('smart');
   const [selectedCell, setSelectedCell] = useState(null);
   const [selectedColumn, setSelectedColumn] = useState('');
@@ -21,7 +22,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
   const [extractedKeyValues, setExtractedKeyValues] = useState([]);
   const [selectedKeys, setSelectedKeys] = useState([]);
   const [newColumnName, setNewColumnName] = useState('');
-  
+
   const [keepBraces, setKeepBraces] = useState(false);
   const [customSeparator, setCustomSeparator] = useState(';');
   const [enableSeparateColumns, setEnableSeparateColumns] = useState(false);
@@ -39,9 +40,9 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
   const [multipleJsonBlocks, setMultipleJsonBlocks] = useState([]);
 
   const availableColumns = useMemo(() => {
-    if (!data || data.length === 0) return [];
-    return Object.keys(data[0]).filter(key => key !== '__rowIndex');
-  }, [data]);
+    if (!fileMeta || !fileMeta.headers) return [];
+    return fileMeta.headers;
+  }, [fileMeta]);
 
   // 仅用于界面预览，限制渲染行数避免大数据卡顿
   const PREVIEW_ROW_LIMIT = 200;
@@ -49,22 +50,24 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
   const yieldToMain = () => new Promise(resolve => setTimeout(resolve, 0));
 
   const displayData = useMemo(() => {
-    if (!data || !selectedRange) return [];
+    // 注意：这里不再直接访问行数据，只返回元信息
+    if (!fileMeta || !selectedRange) return [];
     const { startRow, endRow } = selectedRange;
-    return data.slice(startRow, Math.min(endRow + 1, startRow + PREVIEW_ROW_LIMIT));
-  }, [data, selectedRange]);
+    // 返回范围信息用于预览限制
+    return Array(Math.min(endRow - startRow + 1, PREVIEW_ROW_LIMIT)).fill({});
+  }, [fileMeta, selectedRange]);
 
   // 清理字符串的转义字符和首尾引号
   const cleanString = (str) => {
     if (typeof str !== 'string') return str;
-    
+
     // 去除首尾的引号
     let cleaned = str.trim();
-    if ((cleaned.startsWith('"') && cleaned.endsWith('"')) || 
+    if ((cleaned.startsWith('"') && cleaned.endsWith('"')) ||
         (cleaned.startsWith("'") && cleaned.endsWith("'"))) {
       cleaned = cleaned.slice(1, -1);
     }
-    
+
     // 处理转义字符
     cleaned = cleaned
       .replace(/\\n/g, '\n')
@@ -73,27 +76,27 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
       .replace(/\\\\/g, '\\')
       .replace(/\\"/g, '"')
       .replace(/\\'/g, "'");
-    
+
     return cleaned;
   };
 
   // 增强的字符串清理函数 - 类似 Python 的 strip()
   const stripString = (str) => {
     if (typeof str !== 'string') return str;
-    
+
     // 去除首尾的空白字符（包括空格、制表符、换行符等）
     let cleaned = str.trim();
-    
+
     // 去除首尾的空行（连续的换行符）
     cleaned = cleaned.replace(/^\n+/, '').replace(/\n+$/, '');
-    
+
     return cleaned;
   };
 
   // 处理纯文本的转义字符
   const processPlainTextEscapes = (text) => {
     if (typeof text !== 'string') return text;
-    
+
     // 先处理转义字符
     let processed = text
       .replace(/\\n/g, '\n')
@@ -105,17 +108,17 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
       .replace(/\\b/g, '\b')
       .replace(/\\f/g, '\f')
       .replace(/\\v/g, '\v');
-    
+
     // 清理首尾空白字符和空行
     processed = stripString(processed);
-    
+
     return processed;
   };
 
   // 检测文本中是否包含转义字符
   const hasEscapeCharacters = (text) => {
     if (typeof text !== 'string') return false;
-    
+
     const escapePatterns = [
       /\\n/,
       /\\r/,
@@ -127,43 +130,43 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
       /\\f/,
       /\\v/
     ];
-    
+
     return escapePatterns.some(pattern => pattern.test(text));
   };
 
   // 增强的JSON提取功能 - 区分 JSONL 和多 JSON 块
   const extractJsonBlocks = (text) => {
     if (!text) return { blocks: [], prefix: '', suffix: '', separators: [], isJsonL: false };
-    
+
     const str = String(text).trim();
     const blocks = [];
     const separators = [];
     let currentIndex = 0;
     let prefix = '';
     let suffix = '';
-    
+
     while (currentIndex < str.length) {
       const openBraceIndex = str.indexOf('{', currentIndex);
-      
+
       if (openBraceIndex === -1) {
         if (blocks.length > 0) {
           suffix = str.substring(currentIndex).trim();
         }
         break;
       }
-      
+
       if (blocks.length === 0 && openBraceIndex > 0) {
         prefix = str.substring(0, openBraceIndex).trim();
       }
-      
+
       if (blocks.length > 0 && openBraceIndex > currentIndex) {
         const separator = str.substring(currentIndex, openBraceIndex).trim();
         separators.push(separator);
       }
-      
+
       let braceCount = 0;
       let jsonEndIndex = -1;
-      
+
       for (let i = openBraceIndex; i < str.length; i++) {
         if (str[i] === '{') braceCount++;
         if (str[i] === '}') {
@@ -174,10 +177,10 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
           }
         }
       }
-      
+
       if (jsonEndIndex !== -1) {
         const jsonStr = str.substring(openBraceIndex, jsonEndIndex + 1);
-        
+
         try {
           const parsed = JSON.parse(jsonStr);
           if (typeof parsed === 'object' && parsed !== null) {
@@ -191,38 +194,38 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
         } catch (e) {
           // JSON 解析失败，跳过
         }
-        
+
         currentIndex = jsonEndIndex + 1;
       } else {
         currentIndex = openBraceIndex + 1;
       }
     }
-    
+
     // 判断是否为 JSONL 格式
     let isJsonL = false;
     if (blocks.length > 1) {
-      const hasOnlyWhitespaceSeparators = separators.every(sep => 
+      const hasOnlyWhitespaceSeparators = separators.every(sep =>
         sep === '' || /^\s*$/.test(sep)
       );
-      const hasNoMeaningfulPrefixSuffix = (prefix === '' || /^\s*$/.test(prefix)) && 
+      const hasNoMeaningfulPrefixSuffix = (prefix === '' || /^\s*$/.test(prefix)) &&
                                           (suffix === '' || /^\s*$/.test(suffix));
-      
+
       if (hasOnlyWhitespaceSeparators && hasNoMeaningfulPrefixSuffix) {
         isJsonL = true;
       }
     }
-    
+
     return { blocks, prefix, suffix, separators, isJsonL };
   };
 
   const extractContentWithPrefix = (text) => {
     if (!text) return { content: '', prefix: '', suffix: '' };
-    
+
     const str = String(text).trim();
-    
+
     const jsonStartIndex = str.indexOf('{');
     const jsonEndIndex = str.lastIndexOf('}');
-    
+
     if (jsonStartIndex > 0 && jsonEndIndex > jsonStartIndex) {
       const prefix = str.substring(0, jsonStartIndex).trim();
       const content = str.substring(jsonStartIndex, jsonEndIndex + 1);
@@ -235,39 +238,39 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
       const suffix = str.substring(jsonEndIndex + 1).trim();
       return { content, prefix: '', suffix };
     }
-    
+
     return { content: str, prefix: '', suffix: '' };
   };
 
   const parseKeyValuePairs = (content) => {
     if (!content) return [];
-    
+
     const text = String(content);
     const keyValuePairs = [];
-    
+
     let startIndex = 0;
-    
+
     while (startIndex < text.length) {
       const openBraceIndex = text.indexOf('{', startIndex);
       if (openBraceIndex === -1) break;
-      
+
       const colonIndex = text.indexOf(':', openBraceIndex + 1);
       if (colonIndex === -1) {
         startIndex = openBraceIndex + 1;
         continue;
       }
-      
+
       const key = text.substring(openBraceIndex + 1, colonIndex).trim();
       if (!key) {
         startIndex = openBraceIndex + 1;
         continue;
       }
-      
+
       let braceCount = 1;
       let valueStartIndex = colonIndex + 1;
       let currentIndex = valueStartIndex;
       let closeBraceIndex = -1;
-      
+
       while (currentIndex < text.length && braceCount > 0) {
         const char = text[currentIndex];
         if (char === '{') {
@@ -281,34 +284,34 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
         }
         currentIndex++;
       }
-      
+
       if (closeBraceIndex !== -1) {
         const value = text.substring(valueStartIndex, closeBraceIndex).trim();
         const original = text.substring(openBraceIndex, closeBraceIndex + 1);
-        
+
         keyValuePairs.push({ key, value, original });
         startIndex = closeBraceIndex + 1;
       } else {
         startIndex = openBraceIndex + 1;
       }
     }
-    
+
     return keyValuePairs;
   };
 
   const parseByLineKeywords = (content, keywords) => {
     if (!content || !keywords) return '';
-    
+
     const text = String(content);
     const lines = text.split('\n');
     const keywordList = keywords.split(',').map(k => k).filter(k => k !== '');
-    
+
     const matchedLines = lines.filter(line => {
       return keywordList.some(keyword => {
         return line.includes(keyword);
       });
     });
-    
+
     return matchedLines.join('\n');
   };
 
@@ -342,11 +345,11 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     try {
       const parsed = JSON.parse(jsonString);
       const keyValuePairs = [];
-      
+
       const extractKeyValues = (obj, prefix = '') => {
         Object.entries(obj).forEach(([key, value]) => {
           const fullKey = prefix ? `${prefix}.${key}` : key;
-          
+
           if (value && typeof value === 'object' && !Array.isArray(value)) {
             extractKeyValues(value, fullKey);
           } else {
@@ -359,7 +362,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
             } else if (typeof value === 'object' && value !== null) {
               processedValue = JSON.stringify(value);
             }
-            
+
             keyValuePairs.push({
               key: fullKey,
               value: processedValue,
@@ -368,7 +371,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
           }
         });
       };
-      
+
       extractKeyValues(parsed);
       return keyValuePairs;
     } catch (e) {
@@ -378,35 +381,35 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
 
   const parseJSONL = (content) => {
     if (!content) return [];
-    
+
     const text = String(content);
     const keyValuePairs = [];
     let startIndex = 0;
     const keyCount = {};
-    
+
     while (startIndex < text.length) {
       const openBraceIndex = text.indexOf('{', startIndex);
       if (openBraceIndex === -1) break;
-      
+
       const colonIndex = text.indexOf(':', openBraceIndex + 1);
       if (colonIndex === -1) {
         startIndex = openBraceIndex + 1;
         continue;
       }
-      
+
       const rawKey = text.substring(openBraceIndex + 1, colonIndex).trim();
       if (!rawKey) {
         startIndex = openBraceIndex + 1;
         continue;
       }
-      
+
       const key = cleanString(rawKey);
-      
+
       let braceCount = 1;
       let valueStartIndex = colonIndex + 1;
       let currentIndex = valueStartIndex;
       let closeBraceIndex = -1;
-      
+
       while (currentIndex < text.length && braceCount > 0) {
         const char = text[currentIndex];
         if (char === '{') {
@@ -420,20 +423,20 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
         }
         currentIndex++;
       }
-      
+
       if (closeBraceIndex !== -1) {
         const rawValue = text.substring(valueStartIndex, closeBraceIndex).trim();
         const original = text.substring(openBraceIndex, closeBraceIndex + 1);
-        
+
         // 清理引号、转义符，并去除首尾空白
         const processedValue = stripString(cleanString(rawValue));
-        
+
         keyCount[key] = (keyCount[key] || 0) + 1;
         const uniqueId = `${key}_${keyCount[key]}_${openBraceIndex}`;
-        
-        keyValuePairs.push({ 
-          key, 
-          value: processedValue, 
+
+        keyValuePairs.push({
+          key,
+          value: processedValue,
           original,
           startIndex: openBraceIndex,
           endIndex: closeBraceIndex + 1,
@@ -445,14 +448,15 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
         startIndex = openBraceIndex + 1;
       }
     }
-    
+
     return keyValuePairs;
   };
 
   const handleCellSelect = (rowIndex, columnName) => {
-    const cellContent = data[rowIndex][columnName];
+    const columnIndex = fileMeta.headers.indexOf(columnName);
+    const cellContent = [][rowIndex][columnIndex];
     const keyValues = parseKeyValuePairs(cellContent);
-    
+
     setSelectedCell({ rowIndex, columnName, content: cellContent });
     setExtractedKeyValues(keyValues);
     setSelectedKeys([]);
@@ -461,16 +465,17 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
   };
 
   const handleSmartCellSelect = (rowIndex, columnName) => {
-    const cellContent = data[rowIndex][columnName];
+    const columnIndex = fileMeta.headers.indexOf(columnName);
+    const cellContent = [][rowIndex][columnIndex];
     const cellString = String(cellContent || '');
-    
+
     // 首先检查是否有多个JSON块
     const { blocks, prefix, suffix, separators, isJsonL } = extractJsonBlocks(cellString);
-    
+
     // 如果识别为 JSONL 格式，使用 JSONL 解析
     if (blocks.length > 1 && isJsonL) {
       const { content, prefix: singlePrefix, suffix: singleSuffix } = extractContentWithPrefix(cellString);
-      
+
       const parsed = parseJSONL(content);
       if (parsed.length > 0) {
         setDataType('jsonl');
@@ -486,7 +491,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
         return;
       }
     }
-    
+
     // 如果有多个JSON块且不是JSONL（有其他文本分隔）
     if (blocks.length > 1 && !isJsonL) {
       const allFields = [];
@@ -502,7 +507,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
           });
         }
       });
-      
+
       if (allFields.length > 0) {
         setDataType('multipleJson');
         setParsedData(allFields);
@@ -517,9 +522,9 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
         return;
       }
     }
-    
+
     const { content, prefix: singlePrefix, suffix: singleSuffix } = extractContentWithPrefix(cellString);
-    
+
     // 尝试解析单个JSON
     if (isValidJSON(content)) {
       const parsed = parseJSON(content);
@@ -537,7 +542,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
         return;
       }
     }
-    
+
     // 尝试解析 JSONL
     if (isJSONLFormat(content)) {
       const parsed = parseJSONL(content);
@@ -555,7 +560,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
         return;
       }
     }
-    
+
     // 检测是否为纯文本（包含转义字符）
     if (hasEscapeCharacters(cellString)) {
       setDataType('plaintext');
@@ -574,7 +579,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
       setDeleteKeywordInput('');
       return;
     }
-    
+
     setDataType(null);
     setParsedData(null);
     setMultipleJsonBlocks([]);
@@ -632,36 +637,28 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     }));
   };
 
-  // 应用纯文本转义字符处理
+  // 应用纯文本转义字符处理 - 使用 Tauri 后端
   const applyPlainTextProcessing = useCallback(async () => {
     if (!selectedCell || !parsedData || dataType !== 'plaintext') {
       alert('无可用的纯文本处理数据');
       return;
     }
 
-    const { columnName } = selectedCell;
-    const updatedData = [...data];
-
-    for (let start = 0; start < updatedData.length; start += BATCH_SIZE) {
-      const end = Math.min(start + BATCH_SIZE, updatedData.length);
-      for (let i = start; i < end; i++) {
-        const row = updatedData[i];
-        const cellContent = String(row[columnName] || '');
-        if (hasEscapeCharacters(cellContent)) {
-          row[columnName] = processPlainTextEscapes(cellContent);
-        }
-      }
-      if (end < updatedData.length) await yieldToMain();
+    try {
+      const columnIndex = fileMeta.headers.indexOf(selectedCell.columnName);
+      const result = await invoke('process_plain_text_escapes', { columnIndex });
+      onStateChange({ rows: result, headers: fileMeta.headers });
+    } catch (error) {
+      console.error('纯文本处理失败:', error);
+      alert('处理失败: ' + error);
     }
-
-    onDataChange(updatedData);
 
     setSelectedCell(null);
     setParsedData(null);
     setDataType(null);
     setDetectedPrefix('');
     setDetectedSuffix('');
-  }, [selectedCell, parsedData, dataType, data, onDataChange]);
+  }, [selectedCell, parsedData, dataType, fileMeta, onStateChange]);
 
   const applyKeyValueExtraction = useCallback(async () => {
     if (!selectedCell || selectedKeys.length === 0) {
@@ -674,75 +671,43 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
       return;
     }
 
-    const { columnName } = selectedCell;
-    const updatedData = [...data];
+    try {
+      const columnIndex = fileMeta.headers.indexOf(selectedCell.columnName);
 
-    if (enableSeparateColumns) {
-      for (let start = 0; start < updatedData.length; start += BATCH_SIZE) {
-        const end = Math.min(start + BATCH_SIZE, updatedData.length);
-        for (let i = start; i < end; i++) {
-          const row = updatedData[i];
-          const cellContent = row[columnName];
-          const keyValues = parseKeyValuePairs(cellContent);
-
-          selectedKeys.forEach(selectedKey => {
-            const newColName = columnPrefix.trim() ? `${columnPrefix.trim()}${selectedKey}` : selectedKey;
-            const found = keyValues.find(kv => kv.key === selectedKey);
-
-            if (found) {
-              const cleanedValue = stripString(found.value);
-              if (excludeKeys) {
-                row[newColName] = cleanedValue;
-              } else if (keepBraces) {
-                row[newColName] = `{${found.key}:${cleanedValue}}`;
-              } else {
-                row[newColName] = `${found.key}:${cleanedValue}`;
-              }
-            } else {
-              row[newColName] = '';
-            }
-          });
-        }
-        if (end < updatedData.length) await yieldToMain();
+      if (enableSeparateColumns) {
+        const columnPrefixName = columnPrefix.trim() || '';
+        const result = await invoke('extract_key_value_separate', {
+          columnIndex,
+          selectedKeys,
+          columnPrefixName,
+          keepBraces,
+          excludeKeys
+        });
+        onStateChange(result);
+      } else {
+        const targetColumnName = newColumnName.trim();
+        const excludeKeysList = excludeKeys ? selectedKeys : [];
+        const result = await invoke('extract_key_value_pairs', {
+          columnIndex,
+          selectedKeys,
+          newColName: targetColumnName,
+          keepBraces,
+          excludeKeys: excludeKeysList,
+          separator: customSeparator
+        });
+        onStateChange(result);
       }
-    } else {
-      const targetColumnName = newColumnName.trim();
-      for (let start = 0; start < updatedData.length; start += BATCH_SIZE) {
-        const end = Math.min(start + BATCH_SIZE, updatedData.length);
-        for (let i = start; i < end; i++) {
-          const row = updatedData[i];
-          const cellContent = row[columnName];
-          const keyValues = parseKeyValuePairs(cellContent);
-
-          const extractedValues = selectedKeys.map(selectedKey => {
-            const found = keyValues.find(kv => kv.key === selectedKey);
-            if (!found) return '';
-
-            const cleanedValue = stripString(found.value);
-
-            if (excludeKeys) {
-              return cleanedValue;
-            } else if (keepBraces) {
-              return `{${found.key}:${cleanedValue}}`;
-            } else {
-              return `${found.key}:${cleanedValue}`;
-            }
-          }).filter(v => v).join(customSeparator);
-
-          row[targetColumnName] = extractedValues;
-        }
-        if (end < updatedData.length) await yieldToMain();
-      }
+    } catch (error) {
+      console.error('键值对提取失败:', error);
+      alert('提取失败: ' + error);
     }
-
-    onDataChange(updatedData);
 
     setSelectedCell(null);
     setExtractedKeyValues([]);
     setSelectedKeys([]);
     setNewColumnName('');
     setColumnPrefix('');
-  }, [selectedCell, selectedKeys, enableSeparateColumns, newColumnName, data, columnPrefix, excludeKeys, keepBraces, customSeparator, onDataChange]);
+  }, [selectedCell, selectedKeys, enableSeparateColumns, newColumnName, fileMeta, columnPrefix, excludeKeys, keepBraces, customSeparator, onStateChange]);
 
   const applyKeywordExtraction = useCallback(async () => {
     if (!selectedColumn || !keywordInput.trim() || !newColumnName.trim()) {
@@ -750,63 +715,51 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
       return;
     }
 
-    const updatedData = [...data];
-    const targetColumnName = newColumnName.trim();
-
-    for (let start = 0; start < updatedData.length; start += BATCH_SIZE) {
-      const end = Math.min(start + BATCH_SIZE, updatedData.length);
-      for (let i = start; i < end; i++) {
-        const row = updatedData[i];
-        const cellContent = row[selectedColumn];
-        const extractedContent = parseByLineKeywords(cellContent, keywordInput);
-        row[targetColumnName] = extractedContent;
-      }
-      if (end < updatedData.length) await yieldToMain();
+    try {
+      const columnIndex = fileMeta.headers.indexOf(selectedColumn);
+      const keywords = keywordInput.split(',').map(k => k.trim()).filter(k => k !== '');
+      const newColName = newColumnName.trim();
+      const result = await invoke('extract_keyword_lines', {
+        columnIndex,
+        keywords,
+        newColName
+      });
+      onStateChange(result);
+    } catch (error) {
+      console.error('关键词提取失败:', error);
+      alert('提取失败: ' + error);
     }
-
-    onDataChange(updatedData);
 
     setSelectedColumn('');
     setKeywordInput('');
     setNewColumnName('');
-  }, [selectedColumn, keywordInput, newColumnName, data, onDataChange]);
+  }, [selectedColumn, keywordInput, newColumnName, fileMeta, onStateChange]);
 
-  // 修复：JSON 格式提取应用到整列
+  // JSON 格式提取 - 使用 Tauri 后端
   const applyJSONExtraction = useCallback(async () => {
     if (!selectedCell || selectedKeys.length === 0 || !parsedData) {
       alert('请选择要提取的字段');
       return;
     }
 
-    const { columnName } = selectedCell;
-    const updatedData = [...data];
+    try {
+      const columnIndex = fileMeta.headers.indexOf(selectedCell.columnName);
+      const customNames = {};
+      selectedKeys.forEach(selectedKey => {
+        const targetCol = customColumnNames[selectedKey]?.trim() || selectedKey;
+        customNames[selectedKey] = targetCol;
+      });
 
-    for (let start = 0; start < updatedData.length; start += BATCH_SIZE) {
-      const end = Math.min(start + BATCH_SIZE, updatedData.length);
-      for (let i = start; i < end; i++) {
-        const row = updatedData[i];
-        const cellContent = String(row[columnName] || '');
-        const { content } = extractContentWithPrefix(cellContent);
-
-        if (!isValidJSON(content)) {
-          selectedKeys.forEach(selectedKey => {
-            const targetCol = customColumnNames[selectedKey]?.trim() || selectedKey;
-            row[targetCol] = '';
-          });
-          continue;
-        }
-
-        const parsed = parseJSON(content);
-        selectedKeys.forEach(selectedKey => {
-          const targetCol = customColumnNames[selectedKey]?.trim() || selectedKey;
-          const found = parsed ? parsed.find(kv => kv.key === selectedKey) : null;
-          row[targetCol] = found ? found.value : '';
-        });
-      }
-      if (end < updatedData.length) await yieldToMain();
+      const result = await invoke('extract_json_column', {
+        columnIndex,
+        selectedKeys,
+        customNames
+      });
+      onStateChange(result);
+    } catch (error) {
+      console.error('JSON 提取失败:', error);
+      alert('提取失败: ' + error);
     }
-
-    onDataChange(updatedData);
 
     setSelectedCell(null);
     setParsedData(null);
@@ -816,45 +769,41 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     setDetectedPrefix('');
     setDetectedSuffix('');
     setMultipleJsonBlocks([]);
-  }, [selectedCell, selectedKeys, parsedData, data, customColumnNames, onDataChange]);
+  }, [selectedCell, selectedKeys, parsedData, fileMeta, customColumnNames, onStateChange]);
 
-  // 修复：多 JSON 块提取应用到整列
+  // 多 JSON 块提取 - 使用 Tauri 后端
   const applyMultipleJsonExtraction = useCallback(async () => {
     if (!selectedCell || selectedKeys.length === 0 || !parsedData) {
       alert('请选择要提取的字段');
       return;
     }
 
-    const { columnName } = selectedCell;
-    const updatedData = [...data];
+    try {
+      const columnIndex = fileMeta.headers.indexOf(selectedCell.columnName);
+      const customNames = {};
+      selectedKeys.forEach(selectedBlockId => {
+        const fieldData = parsedData.find(kv => kv.blockId === selectedBlockId);
+        if (!fieldData) return;
+        const targetCol = customColumnNames[selectedBlockId]?.trim() || `Block${fieldData.blockIndex}_${fieldData.key}`;
+        customNames[selectedBlockId] = targetCol;
+      });
 
-    for (let start = 0; start < updatedData.length; start += BATCH_SIZE) {
-      const end = Math.min(start + BATCH_SIZE, updatedData.length);
-      for (let i = start; i < end; i++) {
-        const row = updatedData[i];
-        const cellContent = String(row[columnName] || '');
-        const { blocks } = extractJsonBlocks(cellContent);
+      // 提取选中的 block ID 列表（去重后）
+      const selectedBlockIds = [...new Set(selectedKeys.map(id => {
+        const fieldData = parsedData.find(kv => kv.blockId === id);
+        return fieldData ? fieldData.blockIndex : null;
+      }).filter(v => v !== null))];
 
-        selectedKeys.forEach(selectedBlockId => {
-          const fieldData = parsedData.find(kv => kv.blockId === selectedBlockId);
-          if (!fieldData) return;
-
-          const targetCol = customColumnNames[selectedBlockId]?.trim() || `Block${fieldData.blockIndex}_${fieldData.key}`;
-
-          if (blocks.length > fieldData.blockIndex - 1) {
-            const targetBlock = blocks[fieldData.blockIndex - 1];
-            const parsed = parseJSON(targetBlock.content);
-            const found = parsed ? parsed.find(kv => kv.key === fieldData.key) : null;
-            row[targetCol] = found ? found.value : '';
-          } else {
-            row[targetCol] = '';
-          }
-        });
-      }
-      if (end < updatedData.length) await yieldToMain();
+      const result = await invoke('extract_multiple_json_column', {
+        columnIndex,
+        selectedBlockIds,
+        customNames
+      });
+      onStateChange(result);
+    } catch (error) {
+      console.error('多 JSON 块提取失败:', error);
+      alert('提取失败: ' + error);
     }
-
-    onDataChange(updatedData);
 
     setSelectedCell(null);
     setParsedData(null);
@@ -864,64 +813,39 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     setDetectedPrefix('');
     setDetectedSuffix('');
     setMultipleJsonBlocks([]);
-  }, [selectedCell, selectedKeys, parsedData, data, customColumnNames, onDataChange]);
+  }, [selectedCell, selectedKeys, parsedData, fileMeta, customColumnNames, onStateChange]);
 
-  // 修复：JSONL 格式提取应用到整列
+  // JSONL 格式提取 - 使用 Tauri 后端
   const applyJSONLExtraction = useCallback(async () => {
     if (!selectedCell || selectedKeys.length === 0 || !parsedData) {
       alert('请选择要提取的键值对');
       return;
     }
 
-    const { columnName } = selectedCell;
-    const updatedData = [...data];
-
-    // 按键名分组选中的 uniqueId
-    const keyGroups = {};
-    selectedKeys.forEach(uniqueId => {
-      const item = parsedData.find(kv => kv.uniqueId === uniqueId);
-      if (item) {
-        if (!keyGroups[item.key]) {
-          keyGroups[item.key] = [];
-        }
-        keyGroups[item.key].push(item.occurrence);
-      }
-    });
-
-    for (let start = 0; start < updatedData.length; start += BATCH_SIZE) {
-      const end = Math.min(start + BATCH_SIZE, updatedData.length);
-      for (let i = start; i < end; i++) {
-        const row = updatedData[i];
-        const cellContent = String(row[columnName] || '');
-        const { content } = extractContentWithPrefix(cellContent);
-
-        Object.entries(keyGroups).forEach(([key, occurrences]) => {
+    try {
+      const columnIndex = fileMeta.headers.indexOf(selectedCell.columnName);
+      const customNames = {};
+      selectedKeys.forEach(uniqueId => {
+        const item = parsedData.find(kv => kv.uniqueId === uniqueId);
+        if (item) {
           const firstUniqueId = selectedKeys.find(uid =>
-            parsedData.find(kv => kv.uniqueId === uid && kv.key === key)
+            parsedData.find(kv => kv.uniqueId === uid && kv.key === item.key)
           );
-          const targetCol = customColumnNames[firstUniqueId]?.trim() || key;
+          const targetCol = customColumnNames[firstUniqueId]?.trim() || item.key;
+          customNames[uniqueId] = targetCol;
+        }
+      });
 
-          if (isJSONLFormat(content)) {
-            const parsed = parseJSONL(content);
-            if (parsed) {
-              const matchedValues = occurrences.map(occ => {
-                const found = parsed.find(kv => kv.key === key && kv.occurrence === occ);
-                return found ? found.value : '';
-              }).filter(v => v);
-
-              row[targetCol] = matchedValues.join('; ');
-            } else {
-              row[targetCol] = '';
-            }
-          } else {
-            row[targetCol] = '';
-          }
-        });
-      }
-      if (end < updatedData.length) await yieldToMain();
+      const result = await invoke('extract_jsonl_column', {
+        columnIndex,
+        selectedUniqueIds: selectedKeys,
+        customNames
+      });
+      onStateChange(result);
+    } catch (error) {
+      console.error('JSONL 提取失败:', error);
+      alert('提取失败: ' + error);
     }
-
-    onDataChange(updatedData);
 
     setSelectedCell(null);
     setParsedData(null);
@@ -930,7 +854,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     setCustomColumnNames({});
     setDetectedPrefix('');
     setDetectedSuffix('');
-  }, [selectedCell, selectedKeys, parsedData, data, customColumnNames, onDataChange]);
+  }, [selectedCell, selectedKeys, parsedData, fileMeta, customColumnNames, onStateChange]);
 
   const handleDeleteKeySelection = (uniqueId, checked) => {
     if (checked) {
@@ -955,13 +879,14 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     }
 
     const { columnName } = selectedCell;
-    const updatedData = [...data];
+    const updatedData = [...[]];
 
     for (let start = 0; start < updatedData.length; start += BATCH_SIZE) {
       const end = Math.min(start + BATCH_SIZE, updatedData.length);
       for (let i = start; i < end; i++) {
         const row = updatedData[i];
-        const cellContent = String(row[columnName] || '');
+        const columnIndex = fileMeta.headers.indexOf(columnName);
+        const cellContent = String(row[columnIndex] || '');
         const { content, prefix, suffix } = extractContentWithPrefix(cellContent);
 
         if (!isJSONLFormat(content)) continue;
@@ -997,12 +922,12 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
         if (prefix) result = `${prefix}${result}`;
         if (suffix) result = `${result}${suffix}`;
 
-        row[columnName] = result;
+        row[columnIndex] = result;
       }
       if (end < updatedData.length) await yieldToMain();
     }
 
-    onDataChange(updatedData);
+    onStateChange({ rows: updatedData, headers: fileMeta.headers });
 
     setSelectedCell(null);
     setParsedData(null);
@@ -1011,78 +936,81 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
     setDeleteKeywordInput('');
     setDetectedPrefix('');
     setDetectedSuffix('');
-  }, [selectedCell, parsedData, data, deleteMode, keysToDelete, deleteKeywordInput, onDataChange]);
+  }, [selectedCell, parsedData, fileMeta, deleteMode, keysToDelete, deleteKeywordInput, onStateChange]);
 
   const previewDelete = () => {
     if (!selectedCell || !parsedData) return '';
-    
-    const { content } = selectedCell;
+
+    const columnIndex = fileMeta.headers.indexOf(selectedCell.columnName);
+    const content = [][selectedCell.rowIndex][columnIndex];
     const cellString = String(content || '');
     const { content: extractedContent, prefix, suffix } = extractContentWithPrefix(cellString);
     const parsed = parseJSONL(extractedContent);
-    
+
     let itemsToRemove = [];
-    
+
     if (deleteMode === 'specific') {
       itemsToRemove = parsed.filter(kv => keysToDelete.includes(kv.uniqueId));
     } else if (deleteMode === 'keyKeyword') {
       if (!deleteKeywordInput.trim()) return cellString;
-      itemsToRemove = parsed.filter(kv => 
+      itemsToRemove = parsed.filter(kv =>
         kv.key.toLowerCase().includes(deleteKeywordInput.toLowerCase())
       );
     } else if (deleteMode === 'valueKeyword') {
       if (!deleteKeywordInput.trim()) return cellString;
-      itemsToRemove = parsed.filter(kv => 
+      itemsToRemove = parsed.filter(kv =>
         String(kv.value).toLowerCase().includes(deleteKeywordInput.toLowerCase())
       );
     }
-    
+
     let newContent = extractedContent;
     itemsToRemove.sort((a, b) => b.startIndex - a.startIndex).forEach(item => {
-      newContent = newContent.substring(0, item.startIndex) + 
+      newContent = newContent.substring(0, item.startIndex) +
                   newContent.substring(item.endIndex);
     });
-    
+
     newContent = newContent.replace(/\n{2,}/g, '\n').trim();
-    
+
     let result = newContent;
     if (prefix) result = `${prefix}${result}`;
     if (suffix) result = `${result}${suffix}`;
-    
+
     return result;
   };
 
   const previewKeywordExtraction = () => {
     if (!selectedColumn || !keywordInput.trim()) return [];
-    
-    return displayData.slice(0, 3).map(row => {
-      const cellContent = row[selectedColumn];
+
+    return displayData.slice(0, 3).map((row, index) => {
+      const columnIndex = fileMeta.headers.indexOf(selectedColumn);
+      const cellContent = row[columnIndex];
       const extractedContent = parseByLineKeywords(cellContent, keywordInput);
       return {
         original: cellContent,
         extracted: extractedContent,
-        rowIndex: row.__rowIndex || 0
+        rowIndex: (selectedRange?.startRow || 0) + index
       };
     });
   };
 
   const previewKeyValueExtraction = () => {
     if (!selectedCell || selectedKeys.length === 0) return '';
-    
+
     const { columnName } = selectedCell;
-    const sampleRow = data[selectedCell.rowIndex];
-    const cellContent = sampleRow[columnName];
+    const columnIndex = fileMeta.headers.indexOf(columnName);
+    const sampleRow = [][selectedCell.rowIndex];
+    const cellContent = sampleRow[columnIndex];
     const keyValues = parseKeyValuePairs(cellContent);
-    
+
     if (enableSeparateColumns) {
       const previewColumns = selectedKeys.map(selectedKey => {
         const found = keyValues.find(kv => kv.key === selectedKey);
         const colName = columnPrefix.trim() ? `${columnPrefix.trim()}${selectedKey}` : selectedKey;
         if (!found) return `${colName}: [空]`;
-        
+
         // 清理值的首尾空白
         const cleanedValue = stripString(found.value);
-        
+
         let value;
         if (excludeKeys) {
           value = cleanedValue;
@@ -1098,10 +1026,10 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
       const extractedValues = selectedKeys.map(selectedKey => {
         const found = keyValues.find(kv => kv.key === selectedKey);
         if (!found) return '';
-        
+
         // 清理值的首尾空白
         const cleanedValue = stripString(found.value);
-        
+
         if (excludeKeys) {
           return cleanedValue;
         } else if (keepBraces) {
@@ -1110,7 +1038,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
           return `${found.key}:${cleanedValue}`;
         }
       }).filter(v => v).join(customSeparator);
-      
+
       return extractedValues;
     }
   };
@@ -1155,7 +1083,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                   <h4 className="font-medium text-gray-900">点击单元格进行智能解析</h4>
                   <p className="text-sm text-gray-500 mt-1">支持 JSON、JSONL 和纯文本格式自动识别</p>
                 </div>
-                
+
                 <div className="relative">
                   <div className="overflow-auto max-h-64">
                     <div className="min-w-max">
@@ -1179,21 +1107,21 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                         </thead>
                         <tbody>
                           {displayData.map((row, index) => (
-                            <tr key={row.__rowIndex || index} className="border-b border-gray-100 hover:bg-gray-50">
+                            <tr key={index} className="border-b border-gray-100 hover:bg-gray-50">
                               <td className="px-3 py-2 text-sm font-medium sticky left-0 bg-white z-10 border-r border-gray-200 shadow-sm text-gray-600">
-                                {(row.__rowIndex || 0) + 1}
+                                {(selectedRange?.startRow || 0) + index + 1}
                               </td>
-                              {availableColumns.map(col => (
+                              {availableColumns.map((col, colIndex) => (
                                 <td
                                   key={col}
                                   className={`px-3 py-2 text-sm cursor-pointer hover:bg-blue-50 transition-colors border-r border-gray-200 min-w-[150px] max-w-[200px] ${
-                                    selectedCell?.rowIndex === (row.__rowIndex || index) && 
+                                    selectedCell?.rowIndex === ((selectedRange?.startRow || 0) + index) &&
                                     selectedCell?.columnName === col ? 'bg-blue-100' : ''
                                   }`}
-                                  onClick={() => handleSmartCellSelect(row.__rowIndex || index, col)}
+                                  onClick={() => handleSmartCellSelect((selectedRange?.startRow || 0) + index, col)}
                                 >
                                   <div className="truncate text-gray-900">
-                                    {row[col] ? String(row[col]).substring(0, 50) + (String(row[col]).length > 50 ? '...' : '') : ''}
+                                    {row[colIndex] ? String(row[colIndex]).substring(0, 50) + (String(row[colIndex]).length > 50 ? '...' : '') : ''}
                                   </div>
                                 </td>
                               ))}
@@ -1234,7 +1162,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                           <div className="space-y-4">
                             <div className="border border-orange-200 rounded-lg p-4 bg-white">
                               <h5 className="font-medium text-sm text-gray-900 mb-3">处理对比预览</h5>
-                              
+
                               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div>
                                   <div className="text-xs font-medium text-gray-500 mb-2">原始内容:</div>
@@ -1244,7 +1172,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                                     </div>
                                   </div>
                                 </div>
-                                
+
                                 <div>
                                   <div className="text-xs font-medium text-orange-600 mb-2">处理后内容:</div>
                                   <div className="p-3 bg-orange-50 border border-orange-200 rounded text-sm font-mono max-h-40 overflow-y-auto">
@@ -1270,7 +1198,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                               </div>
                             </div>
 
-                            <Button 
+                            <Button
                               onClick={applyPlainTextProcessing}
                               className="w-full bg-orange-500 hover:bg-orange-600 text-white"
                             >
@@ -1285,8 +1213,8 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                           <div className={`p-4 rounded-lg border ${
                             dataType === 'multipleJson'
                               ? 'bg-gradient-to-r from-yellow-50 to-blue-50 border-yellow-200'
-                              : dataType === 'jsonl' 
-                              ? 'bg-gradient-to-r from-green-50 to-blue-50 border-green-200' 
+                              : dataType === 'jsonl'
+                              ? 'bg-gradient-to-r from-green-50 to-blue-50 border-green-200'
                               : 'bg-gradient-to-r from-purple-50 to-blue-50 border-purple-200'
                           }`}>
                             <h4 className={`font-medium mb-2 flex items-center gap-2 ${
@@ -1369,7 +1297,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                                   </Button>
                                 </div>
                               </div>
-                              
+
                               {multipleJsonBlocks.map((block, blockIndex) => {
                                 const blockFields = parsedData.filter(f => f.blockIndex === blockIndex + 1);
                                 return (
@@ -1381,7 +1309,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                                         {blockFields.length} 个字段
                                       </Badge>
                                     </div>
-                                    
+
                                     <div className="grid grid-cols-1 gap-3">
                                       {blockFields.map((field) => (
                                         <div key={field.blockId} className="flex items-start space-x-3 p-3 border border-gray-200 rounded-lg bg-white">
@@ -1422,7 +1350,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                               })}
 
                               {selectedKeys.length > 0 && (
-                                <Button 
+                                <Button
                                   onClick={applyMultipleJsonExtraction}
                                   className="w-full bg-yellow-500 hover:bg-yellow-600 text-white"
                                 >
@@ -1444,7 +1372,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                                   </Button>
                                 </div>
                               </div>
-                              
+
                               <div className="grid grid-cols-1 gap-3 mb-4">
                                 {parsedData.map((kv, index) => (
                                   <div key={index} className="flex items-start space-x-3 p-3 border border-gray-200 rounded-lg bg-white">
@@ -1482,7 +1410,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                               </div>
 
                               {selectedKeys.length > 0 && (
-                                <Button 
+                                <Button
                                   onClick={applyJSONExtraction}
                                   className="w-full bg-purple-600 hover:bg-purple-700 text-white"
                                 >
@@ -1516,7 +1444,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                                     </Button>
                                   </div>
                                 </div>
-                                
+
                                 <div className="grid grid-cols-1 gap-3 mb-4">
                                   {parsedData.map((kv) => (
                                     <div key={kv.uniqueId} className="flex items-start space-x-3 p-3 border border-gray-200 rounded-lg bg-white">
@@ -1561,7 +1489,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                                 </div>
 
                                 {selectedKeys.length > 0 && (
-                                  <Button 
+                                  <Button
                                     onClick={applyJSONLExtraction}
                                     className="w-full bg-green-600 hover:bg-green-700 text-white"
                                   >
@@ -1613,7 +1541,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                                           </Button>
                                         </div>
                                       </div>
-                                      
+
                                       <div className="grid grid-cols-1 gap-2 mb-4">
                                         {parsedData.map((kv) => (
                                           <div key={kv.uniqueId} className="flex items-center space-x-2 p-2 border border-gray-200 rounded bg-white">
@@ -1661,7 +1589,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                                     </div>
                                   )}
 
-                                  <Button 
+                                  <Button
                                     onClick={applyDelete}
                                     disabled={
                                       (deleteMode === 'specific' && keysToDelete.length === 0) ||
@@ -1712,7 +1640,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                   <h4 className="font-medium text-gray-900">点击单元格进行键值对解析</h4>
                   <p className="text-sm text-gray-500 mt-1">表格支持左右滑动查看所有列</p>
                 </div>
-                
+
                 <div className="relative">
                   <div className="overflow-auto max-h-64">
                     <div className="min-w-max">
@@ -1736,21 +1664,21 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                         </thead>
                         <tbody>
                           {displayData.map((row, index) => (
-                            <tr key={row.__rowIndex || index} className="border-b border-gray-100 hover:bg-gray-50">
+                            <tr key={index} className="border-b border-gray-100 hover:bg-gray-50">
                               <td className="px-3 py-2 text-sm font-medium sticky left-0 bg-white z-10 border-r border-gray-200 shadow-sm text-gray-600">
-                                {(row.__rowIndex || 0) + 1}
+                                {(selectedRange?.startRow || 0) + index + 1}
                               </td>
-                              {availableColumns.map(col => (
+                              {availableColumns.map((col, colIndex) => (
                                 <td
                                   key={col}
                                   className={`px-3 py-2 text-sm cursor-pointer hover:bg-gray-50 transition-colors border-r border-gray-200 min-w-[150px] max-w-[200px] ${
-                                    selectedCell?.rowIndex === (row.__rowIndex || index) && 
+                                    selectedCell?.rowIndex === ((selectedRange?.startRow || 0) + index) &&
                                     selectedCell?.columnName === col ? 'bg-gray-100' : ''
                                   }`}
-                                  onClick={() => handleCellSelect(row.__rowIndex || index, col)}
+                                  onClick={() => handleCellSelect((selectedRange?.startRow || 0) + index, col)}
                                 >
                                   <div className="truncate text-gray-900">
-                                    {row[col] ? String(row[col]).substring(0, 50) + (String(row[col]).length > 50 ? '...' : '') : ''}
+                                    {row[colIndex] ? String(row[colIndex]).substring(0, 50) + (String(row[colIndex]).length > 50 ? '...' : '') : ''}
                                   </div>
                                 </td>
                               ))}
@@ -1822,7 +1750,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                                 />
                               </div>
                             </div>
-                            
+
                             <div className="p-3 bg-white border border-gray-200 rounded-lg">
                               <div className="text-sm text-gray-700 space-y-2">
                                 <div className="flex items-center gap-2">
@@ -1831,7 +1759,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                                   </span>
                                 </div>
                                 <p className="text-xs">
-                                  {enableSeparateColumns 
+                                  {enableSeparateColumns
                                     ? '为每个选中的键创建单独的列，便于后续数据分析和筛选'
                                     : '将所有选中的键值对合并到一个列中，使用自定义分隔符分隔'
                                   }
@@ -1866,7 +1794,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                                 />
                               </div>
                             )}
-                            
+
                             <div className="space-y-3">
                               <div className="flex items-center space-x-2">
                                 <Checkbox
@@ -1878,7 +1806,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                                   保留原始花括号格式 {'{键:值}'}
                                 </label>
                               </div>
-                              
+
                               <div className="flex items-center space-x-2">
                                 <Checkbox
                                   id="exclude-keys"
@@ -1890,7 +1818,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                                 </label>
                               </div>
                             </div>
-                            
+
                             {!enableSeparateColumns && (
                               <div className="space-y-2">
                                 <Label htmlFor="separator" className="text-sm text-gray-700">
@@ -1915,7 +1843,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                                 </div>
                               </div>
                             )}
-                            
+
                             {selectedKeys.length > 0 && (
                               <div className="space-y-2">
                                 <Label className="text-sm text-gray-700">预览效果:</Label>
@@ -1926,13 +1854,13 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                             )}
                           </div>
 
-                          <Button 
+                          <Button
                             onClick={applyKeyValueExtraction}
                             disabled={!enableSeparateColumns && !newColumnName.trim()}
                             className="w-full bg-gray-900 hover:bg-gray-800 text-white"
                           >
                             <Plus className="h-4 w-4 mr-2" />
-                            {enableSeparateColumns 
+                            {enableSeparateColumns
                               ? `应用分列提取 (${selectedKeys.length} 个键 → ${selectedKeys.length} 列)`
                               : `应用合并提取 (${selectedKeys.length} 个键 → 1 列)`
                             }
@@ -2035,7 +1963,7 @@ const DataExtractor = ({ data, onDataChange, selectedRange }) => {
                     />
                   </div>
 
-                  <Button 
+                  <Button
                     onClick={applyKeywordExtraction}
                     disabled={!newColumnName.trim()}
                     className="w-full bg-gray-900 hover:bg-gray-800 text-white"

@@ -1,10 +1,10 @@
 import { FileSpreadsheet, Upload, AlertCircle } from 'lucide-react';
-import React, { useCallback, useState, useRef, useEffect } from 'react';
+import React, { useCallback, useState } from 'react';
 import { AlertDescription, Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
-
-const MAX_FILE_SIZE = 200 * 1024 * 1024; // 200MB 上限
+import { open } from '@tauri-apps/plugin-dialog';
+import { invoke } from '@tauri-apps/api/core';
 
 const ExcelUploader = ({ onFileUpload }) => {
   const [isDragging, setIsDragging] = useState(false);
@@ -12,190 +12,60 @@ const ExcelUploader = ({ onFileUpload }) => {
   const [error, setError] = useState('');
   const [progress, setProgress] = useState(0);
   const [progressMessage, setProgressMessage] = useState('');
-  const workerRef = useRef(null);
 
-  // 组件卸载时终止 Worker
-  useEffect(() => {
-    return () => {
-      if (workerRef.current) {
-        workerRef.current.terminate();
-        workerRef.current = null;
-      }
-    };
-  }, []);
+  const processFile = useCallback(async (filePath) => {
+    if (!filePath) return;
 
-  const processFile = useCallback(async (file) => {
-    if (!file) return;
-
-    const validTypes = [
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      'application/vnd.ms-excel',
-    ];
-    const isValidType = validTypes.some(type => file.type === type) ||
-      file.name.toLowerCase().endsWith('.xlsx') ||
-      file.name.toLowerCase().endsWith('.xls');
+    const validExtensions = ['.xlsx', '.xls', '.csv'];
+    const fileName = filePath.split(/[/\\]/).pop().toLowerCase();
+    const isValidType = validExtensions.some(ext => fileName.endsWith(ext));
 
     if (!isValidType) {
-      setError('请上传有效的 Excel 文件 (.xlsx 或 .xls)');
-      return;
-    }
-
-    if (file.size > MAX_FILE_SIZE) {
-      setError(`文件大小不能超过 ${MAX_FILE_SIZE / 1024 / 1024}MB`);
+      setError('请上传有效的 Excel 文件 (.xlsx, .xls 或 .csv)');
       return;
     }
 
     setIsLoading(true);
     setError('');
-    setProgress(0);
+    setProgress(5);
     setProgressMessage('正在读取文件...');
 
     try {
-      // 终止之前可能存在的 Worker
-      if (workerRef.current) {
-        workerRef.current.terminate();
-        workerRef.current = null;
-      }
+      setProgress(30);
+      setProgressMessage('正在解析数据...');
 
-      // 读取文件为 ArrayBuffer
-      const arrayBuffer = await file.arrayBuffer();
-      setProgress(5);
-      setProgressMessage('文件读取完成，启动解析...');
+      const meta = await invoke('load_excel_file', { path: filePath });
 
-      // 创建 Web Worker
-      const worker = new Worker('/excel-worker.js');
-      workerRef.current = worker;
+      setProgress(80);
+      setProgressMessage('数据处理完成...');
 
-      worker.onmessage = (e) => {
-        const { type, progress: p, message, data, error: errMsg } = e.data;
-
-        if (type === 'progress') {
-          setProgress(p);
-          setProgressMessage(message);
-        } else if (type === 'complete') {
-          setProgress(100);
-          setProgressMessage('解析完成！');
-          worker.terminate();
-          workerRef.current = null;
-          setIsLoading(false);
-          onFileUpload(data, file.name);
-        } else if (type === 'error') {
-          worker.terminate();
-          workerRef.current = null;
-          setIsLoading(false);
-          setError(errMsg || '文件解析失败，请确保文件格式正确');
-        }
-      };
-
-      worker.onerror = (err) => {
-        console.error('Worker 错误:', err);
-        worker.terminate();
-        workerRef.current = null;
-        setIsLoading(false);
-        // Worker 加载失败时回退到主线程解析
-        setProgressMessage('正在使用备用方案解析...');
-        fallbackParse(arrayBuffer, file.name);
-      };
-
-      // 将 ArrayBuffer 发送给 Worker（转移所有权，避免内存拷贝）
-      worker.postMessage({ arrayBuffer }, [arrayBuffer]);
-
+      setProgress(100);
+      setProgressMessage('解析完成！');
+      setIsLoading(false);
+      onFileUpload(meta, meta.file_name);
     } catch (err) {
       console.error('文件处理错误:', err);
       setIsLoading(false);
-      setError('文件读取失败，请重试');
+      setError('文件解析失败: ' + err);
     }
   }, [onFileUpload]);
 
-  // 回退方案：主线程解析（适用于Worker加载失败的情况）
-  const fallbackParse = useCallback(async (arrayBuffer, fileName) => {
-    try {
-      const { read, utils } = await import('xlsx');
-      setProgress(20);
-      setProgressMessage('正在解析...');
-
-      const workbook = read(new Uint8Array(arrayBuffer), {
-        type: 'array',
-        cellFormula: false,
-        cellHTML: false,
-        cellStyles: false,
-        cellNF: false,
-        sheetStubs: false,
-        raw: true,
-        dense: true,
-      });
-
-      const firstSheetName = workbook.SheetNames?.[0];
-      const sheetData = firstSheetName ? workbook.Sheets[firstSheetName] : null;
-
-      if (!Array.isArray(sheetData) || sheetData.length === 0) {
-        setError('文件内容为空，请检查文件');
-        setIsLoading(false);
-        return;
-      }
-
-      setProgress(50);
-
-      // 找表头
-      let headerRowIndex = 0;
-      while (headerRowIndex < sheetData.length) {
-        const row = sheetData[headerRowIndex];
-        if (row && row.some(cell => cell && cell.v !== undefined && cell.v !== null && String(cell.v).trim() !== '')) break;
-        headerRowIndex++;
-      }
-
-      const headerRow = sheetData[headerRowIndex] || [];
-      let maxCol = 0;
-      for (let r = headerRowIndex; r < Math.min(headerRowIndex + 10, sheetData.length); r++) {
-        const row = sheetData[r];
-        if (row) maxCol = Math.max(maxCol, row.length);
-      }
-
-      const headers = Array.from({ length: maxCol }, (_, c) => {
-        const cell = headerRow[c];
-        const value = cell && cell.v !== undefined ? String(cell.v).trim() : '';
-        return value || `列${c + 1}`;
-      });
-
-      const dataRows = [];
-      const CHUNK = 2000;
-      for (let start = headerRowIndex + 1; start < sheetData.length; start += CHUNK) {
-        const end = Math.min(start + CHUNK, sheetData.length);
-        for (let r = start; r < end; r++) {
-          const row = sheetData[r];
-          if (!row) continue;
-          let hasValue = false;
-          const rowObj = {};
-          for (let c = 0; c < headers.length; c++) {
-            const cell = row[c];
-            const value = cell && cell.v !== undefined ? String(cell.v) : '';
-            if (value !== '') hasValue = true;
-            rowObj[headers[c]] = value;
-          }
-          if (hasValue) {
-            rowObj.__rowIndex = dataRows.length;
-            dataRows.push(rowObj);
-          }
-        }
-        setProgress(50 + Math.round(((start - headerRowIndex) / sheetData.length) * 45));
-        await new Promise(resolve => setTimeout(resolve, 0));
-      }
-
-      setProgress(100);
-      setIsLoading(false);
-      onFileUpload(dataRows, fileName);
-    } catch (err) {
-      console.error('回退解析失败:', err);
-      setError('文件解析失败，请确保文件格式正确');
-      setIsLoading(false);
-    }
-  }, [onFileUpload]);
-
-  const handleDrop = useCallback((e) => {
+  const handleDrop = useCallback(async (e) => {
     e.preventDefault();
     setIsDragging(false);
-    const files = Array.from(e.dataTransfer.files);
-    if (files.length > 0) processFile(files[0]);
+    // 拖拽模式下使用文件选择对话框
+    try {
+      const filePath = await open({
+        multiple: false,
+        filters: [{
+          name: 'Excel Files',
+          extensions: ['xlsx', 'xls', 'csv']
+        }]
+      });
+      if (filePath) processFile(filePath);
+    } catch (err) {
+      console.error('打开文件对话框失败:', err);
+    }
   }, [processFile]);
 
   const handleDragOver = useCallback((e) => {
@@ -208,11 +78,20 @@ const ExcelUploader = ({ onFileUpload }) => {
     setIsDragging(false);
   }, []);
 
-  const handleFileSelect = useCallback((e) => {
-    const file = e.target.files?.[0];
-    if (file) processFile(file);
-    // 重置 input，允许重复选择同一文件
-    e.target.value = '';
+  const handleSelectFile = useCallback(async () => {
+    try {
+      const filePath = await open({
+        multiple: false,
+        filters: [{
+          name: 'Excel Files',
+          extensions: ['xlsx', 'xls', 'csv']
+        }]
+      });
+      if (filePath) processFile(filePath);
+    } catch (err) {
+      console.error('打开文件对话框失败:', err);
+      setError('无法选择文件');
+    }
   }, [processFile]);
 
   return (
@@ -260,14 +139,14 @@ const ExcelUploader = ({ onFileUpload }) => {
               <Button
                 variant="default"
                 disabled={isLoading}
-                onClick={() => document.getElementById('file-input')?.click()}
+                onClick={handleSelectFile}
                 className="flex items-center gap-2 bg-gray-900 hover:bg-gray-800 text-white"
               >
                 <Upload className="h-4 w-4" />
                 选择文件
               </Button>
               <p className="text-sm text-gray-500">
-                支持 .xlsx 和 .xls 格式，最大 200MB
+                支持 .xlsx, .xls 和 .csv 格式
               </p>
             </>
           )}
@@ -280,14 +159,6 @@ const ExcelUploader = ({ onFileUpload }) => {
           <AlertDescription className="text-red-800">{error}</AlertDescription>
         </Alert>
       )}
-
-      <input
-        id="file-input"
-        type="file"
-        accept=".xlsx,.xls"
-        onChange={handleFileSelect}
-        className="hidden"
-      />
     </div>
   );
 };

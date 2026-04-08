@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Excel解析处理器",
-  "version": "0.4.0",
-  "identifier": "com.ExcelProcessor.coco",
+  "version": "1.0.0",
+  "identifier": "com.excel-processor.app",
   "build": {
     "frontendDist": "../build",
     "devUrl": "http://localhost:8080",
@@ -17,7 +17,7 @@
         "width": 1300,
         "height": 900,
         "resizable": true,
-        "fullscreen": false,        
+        "fullscreen": false,
         "dragDropEnabled": false
       }
     ],
