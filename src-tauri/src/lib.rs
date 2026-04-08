@@ -18,23 +18,35 @@ pub struct FileMeta {
 }
 
 /// Excel 数据状态（存储在 Rust 端，不传输给前端）
+/// 重构后：只存储文件路径和表头，数据行按需流式读取
 #[derive(Debug, Clone)]
 pub struct ExcelState {
     pub headers: Vec<String>,
-    pub rows: Vec<Vec<String>>,
+    pub file_path: Option<PathBuf>,  // 存储文件路径而非所有数据
     pub file_name: String,
     pub total_rows: usize,
     pub total_cols: usize,
+    pub header_row_idx: usize,       // 表头所在行索引
+    pub max_col: usize,              // 实际列数
+    /// 缓存被修改的行：row_index -> row_data
+    /// 用于支持编辑功能而不需要全量加载
+    pub modified_rows: HashMap<usize, Vec<String>>,
+    /// 新增的列名（用于 extract_* 操作）
+    pub added_columns: Vec<String>,
 }
 
 impl Default for ExcelState {
     fn default() -> Self {
         Self {
             headers: Vec::new(),
-            rows: Vec::new(),
+            file_path: None,
             file_name: String::new(),
             total_rows: 0,
             total_cols: 0,
+            header_row_idx: 0,
+            max_col: 0,
+            modified_rows: HashMap::new(),
+            added_columns: Vec::new(),
         }
     }
 }
@@ -134,38 +146,37 @@ async fn load_excel_file(
         }
     }
 
-    // 提取数据行
-    let mut data_rows = Vec::new();
+    // 计算实际数据行数（不加载数据，只统计）
+    let mut total_rows = 0;
     for r in (header_row_idx + 1)..rows {
-        let mut row_data = Vec::new();
         let mut has_value = false;
         for c in 0..max_col {
             if let Some(cell) = range.get((r, c)) {
-                let val = cell.to_string();
-                if !val.trim().is_empty() {
+                if !cell.to_string().trim().is_empty() {
                     has_value = true;
+                    break;
                 }
-                row_data.push(val);
-            } else {
-                row_data.push(String::new());
             }
         }
         if has_value {
-            data_rows.push(row_data);
+            total_rows += 1;
         }
     }
 
-    let total_rows = data_rows.len();
     let total_cols = headers.len();
 
-    // 存储到 AppState（不返回给前端）
+    // 存储到 AppState（只存路径和元数据，不加载数据）
     let mut excel = state.excel.lock().map_err(|e| e.to_string())?;
     *excel = ExcelState {
         headers: headers.clone(),
-        rows: data_rows,
+        file_path: Some(path_buf),
         file_name: file_name.clone(),
         total_rows,
         total_cols,
+        header_row_idx,
+        max_col,
+        modified_rows: HashMap::new(),
+        added_columns: Vec::new(),
     };
 
     // 只返回元数据，不传输行数据
@@ -192,6 +203,7 @@ async fn get_file_meta(
 }
 
 /// 按需获取指定范围的行数据（分页加载，避免大文件内存爆炸）
+/// 重构后：从文件流式读取指定范围的行，支持 50 万 + 行大文件
 #[tauri::command]
 async fn get_rows_range(
     start: usize,
@@ -199,9 +211,80 @@ async fn get_rows_range(
     state: State<'_, AppState>,
 ) -> Result<Vec<Vec<String>>, String> {
     let excel = state.excel.lock().map_err(|e| e.to_string())?;
+    
+    if excel.file_path.is_none() {
+        return Err("未加载任何文件".to_string());
+    }
+    
     let start = start.min(excel.total_rows);
     let end = end.min(excel.total_rows);
-    Ok(excel.rows[start..end].to_vec())
+    
+    if start >= end {
+        return Ok(Vec::new());
+    }
+    
+    let file_path = excel.file_path.as_ref().unwrap().clone();
+    let header_row_idx = excel.header_row_idx;
+    let max_col = excel.max_col;
+    let headers_len = excel.headers.len();
+    let added_columns = excel.added_columns.clone();
+    
+    // 检查是否有修改的行需要合并
+    let modified_rows = excel.modified_rows.clone();
+    drop(excel); // 释放锁，允许其他操作
+    
+    // 重新打开文件进行流式读取
+    let mut workbook = open_workbook_auto(&file_path)
+        .map_err(|e| format!("无法打开文件：{}", e))?;
+    
+    let range: Range<Data> = workbook
+        .worksheet_range_at(0)
+        .ok_or("找不到工作表")?
+        .map_err(|e| format!("读取工作表失败：{}", e))?;
+    
+    let mut result = Vec::with_capacity(end - start);
+    let mut current_data_row = 0; // 当前数据行索引（从 0 开始计数）
+    
+    for r in (header_row_idx + 1)..range.get_size().0 {
+        if current_data_row >= end {
+            break;
+        }
+        
+        // 跳过不需要的行
+        if current_data_row < start {
+            current_data_row += 1;
+            continue;
+        }
+        
+        // 检查是否有修改的版本
+        let row_data = if let Some(modified) = modified_rows.get(&current_data_row) {
+            modified.clone()
+        } else {
+            // 从文件读取原始数据
+            let mut row = Vec::with_capacity(headers_len + added_columns.len());
+            for c in 0..max_col {
+                if let Some(cell) = range.get((r, c)) {
+                    row.push(cell.to_string());
+                } else {
+                    row.push(String::new());
+                }
+            }
+            // 填充空列以匹配 headers 长度
+            while row.len() < headers_len {
+                row.push(String::new());
+            }
+            // 为新增列预留空间
+            for _ in 0..added_columns.len() {
+                row.push(String::new());
+            }
+            row
+        };
+        
+        result.push(row_data);
+        current_data_row += 1;
+    }
+    
+    Ok(result)
 }
 
 /// 获取指定行的数据（用于单元格预览等）
@@ -214,7 +297,55 @@ async fn get_row(
     if row_index >= excel.total_rows {
         return Err("行索引超出范围".to_string());
     }
-    Ok(excel.rows[row_index].clone())
+    
+    // 优先返回修改的版本
+    if let Some(modified) = excel.modified_rows.get(&row_index) {
+        return Ok(modified.clone());
+    }
+    
+    // 从文件读取原始数据
+    if excel.file_path.is_none() {
+        return Err("未加载任何文件".to_string());
+    }
+    
+    let file_path = excel.file_path.as_ref().unwrap().clone();
+    let header_row_idx = excel.header_row_idx;
+    let max_col = excel.max_col;
+    let headers_len = excel.headers.len();
+    let added_columns = excel.added_columns.clone();
+    drop(excel);
+    
+    let mut workbook = open_workbook_auto(&file_path)
+        .map_err(|e| format!("无法打开文件：{}", e))?;
+    
+    let range: Range<Data> = workbook
+        .worksheet_range_at(0)
+        .ok_or("找不到工作表")?
+        .map_err(|e| format!("读取工作表失败：{}", e))?;
+    
+    let mut current_data_row = 0;
+    for r in (header_row_idx + 1)..range.get_size().0 {
+        if current_data_row == row_index {
+            let mut row = Vec::with_capacity(headers_len + added_columns.len());
+            for c in 0..max_col {
+                if let Some(cell) = range.get((r, c)) {
+                    row.push(cell.to_string());
+                } else {
+                    row.push(String::new());
+                }
+            }
+            while row.len() < headers_len {
+                row.push(String::new());
+            }
+            for _ in 0..added_columns.len() {
+                row.push(String::new());
+            }
+            return Ok(row);
+        }
+        current_data_row += 1;
+    }
+    
+    Err("行未找到".to_string())
 }
 
 /// 获取列数据样本（用于列编辑预览）
@@ -228,15 +359,52 @@ async fn get_column_sample(
     if column_index >= excel.total_cols {
         return Err("列索引超出范围".to_string());
     }
+    
+    if excel.file_path.is_none() {
+        return Err("未加载任何文件".to_string());
+    }
+    
+    let file_path = excel.file_path.as_ref().unwrap().clone();
+    let header_row_idx = excel.header_row_idx;
+    let max_col = excel.max_col;
+    let modified_rows = excel.modified_rows.clone();
+    drop(excel);
+    
+    let mut workbook = open_workbook_auto(&file_path)
+        .map_err(|e| format!("无法打开文件：{}", e))?;
+    
+    let range: Range<Data> = workbook
+        .worksheet_range_at(0)
+        .ok_or("找不到工作表")?
+        .map_err(|e| format!("读取工作表失败：{}", e))?;
+    
     let limit = sample_size.min(excel.total_rows);
     let mut sample = Vec::with_capacity(limit);
-    for i in 0..limit {
-        if column_index < excel.rows[i].len() {
-            sample.push(excel.rows[i][column_index].clone());
-        } else {
-            sample.push(String::new());
+    let mut current_data_row = 0;
+    
+    for r in (header_row_idx + 1)..range.get_size().0 {
+        if current_data_row >= limit {
+            break;
         }
+        
+        let cell_val = if let Some(modified) = modified_rows.get(&current_data_row) {
+            if column_index < modified.len() {
+                modified[column_index].clone()
+            } else {
+                String::new()
+            }
+        } else {
+            if let Some(cell) = range.get((r, column_index)) {
+                cell.to_string()
+            } else {
+                String::new()
+            }
+        };
+        
+        sample.push(cell_val);
+        current_data_row += 1;
     }
+    
     Ok(sample)
 }
 
@@ -251,11 +419,67 @@ async fn apply_column_prefix_suffix(
     if column_index >= excel.total_cols {
         return Err("列索引超出范围".to_string());
     }
-    for row in excel.rows.iter_mut() {
+    
+    if excel.file_path.is_none() {
+        return Err("未加载任何文件".to_string());
+    }
+    
+    let file_path = excel.file_path.as_ref().unwrap().clone();
+    let header_row_idx = excel.header_row_idx;
+    let max_col = excel.max_col;
+    let headers_len = excel.headers.len();
+    let added_columns = excel.added_columns.clone();
+    let total_rows = excel.total_rows;
+    
+    // 批量修改：遍历所有行，将修改后的行存入 modified_rows
+    drop(excel);
+    
+    let mut workbook = open_workbook_auto(&file_path)
+        .map_err(|e| format!("无法打开文件：{}", e))?;
+    
+    let range: Range<Data> = workbook
+        .worksheet_range_at(0)
+        .ok_or("找不到工作表")?
+        .map_err(|e| format!("读取工作表失败：{}", e))?;
+    
+    let mut excel = state.excel.lock().map_err(|e| e.to_string())?;
+    let mut current_data_row = 0;
+    
+    for r in (header_row_idx + 1)..range.get_size().0 {
+        if current_data_row >= total_rows {
+            break;
+        }
+        
+        // 获取当前行（优先使用已修改的版本）
+        let mut row = if let Some(modified) = excel.modified_rows.get(&current_data_row) {
+            modified.clone()
+        } else {
+            let mut row = Vec::with_capacity(headers_len + added_columns.len());
+            for c in 0..max_col {
+                if let Some(cell) = range.get((r, c)) {
+                    row.push(cell.to_string());
+                } else {
+                    row.push(String::new());
+                }
+            }
+            while row.len() < headers_len {
+                row.push(String::new());
+            }
+            for _ in 0..added_columns.len() {
+                row.push(String::new());
+            }
+            row
+        };
+        
+        // 应用修改
         if column_index < row.len() {
             row[column_index] = format!("{}{}{}", prefix, row[column_index], suffix);
         }
+        
+        excel.modified_rows.insert(current_data_row, row);
+        current_data_row += 1;
     }
+    
     Ok(())
 }
 
@@ -270,11 +494,64 @@ async fn apply_column_replace(
     if column_index >= excel.total_cols {
         return Err("列索引超出范围".to_string());
     }
-    for row in excel.rows.iter_mut() {
+    
+    if excel.file_path.is_none() {
+        return Err("未加载任何文件".to_string());
+    }
+    
+    let file_path = excel.file_path.as_ref().unwrap().clone();
+    let header_row_idx = excel.header_row_idx;
+    let max_col = excel.max_col;
+    let headers_len = excel.headers.len();
+    let added_columns = excel.added_columns.clone();
+    let total_rows = excel.total_rows;
+    
+    drop(excel);
+    
+    let mut workbook = open_workbook_auto(&file_path)
+        .map_err(|e| format!("无法打开文件：{}", e))?;
+    
+    let range: Range<Data> = workbook
+        .worksheet_range_at(0)
+        .ok_or("找不到工作表")?
+        .map_err(|e| format!("读取工作表失败：{}", e))?;
+    
+    let mut excel = state.excel.lock().map_err(|e| e.to_string())?;
+    let mut current_data_row = 0;
+    
+    for r in (header_row_idx + 1)..range.get_size().0 {
+        if current_data_row >= total_rows {
+            break;
+        }
+        
+        let mut row = if let Some(modified) = excel.modified_rows.get(&current_data_row) {
+            modified.clone()
+        } else {
+            let mut row = Vec::with_capacity(headers_len + added_columns.len());
+            for c in 0..max_col {
+                if let Some(cell) = range.get((r, c)) {
+                    row.push(cell.to_string());
+                } else {
+                    row.push(String::new());
+                }
+            }
+            while row.len() < headers_len {
+                row.push(String::new());
+            }
+            for _ in 0..added_columns.len() {
+                row.push(String::new());
+            }
+            row
+        };
+        
         if column_index < row.len() {
             row[column_index] = row[column_index].replace(&find_text, &replace_text);
         }
+        
+        excel.modified_rows.insert(current_data_row, row);
+        current_data_row += 1;
     }
+    
     Ok(())
 }
 
@@ -292,7 +569,65 @@ async fn apply_cell_edit(
     if column_index >= excel.total_cols {
         return Err("列索引超出范围".to_string());
     }
-    excel.rows[row_index][column_index] = new_value;
+    
+    // 获取或创建该行的副本
+    let mut row = if let Some(existing) = excel.modified_rows.get(&row_index) {
+        existing.clone()
+    } else {
+        // 从文件读取原始行
+        if excel.file_path.is_none() {
+            return Err("未加载任何文件".to_string());
+        }
+        
+        let file_path = excel.file_path.as_ref().unwrap().clone();
+        let header_row_idx = excel.header_row_idx;
+        let max_col = excel.max_col;
+        let headers_len = excel.headers.len();
+        let added_columns = excel.added_columns.clone();
+        drop(excel);
+        
+        let mut workbook = open_workbook_auto(&file_path)
+            .map_err(|e| format!("无法打开文件：{}", e))?;
+        
+        let range: Range<Data> = workbook
+            .worksheet_range_at(0)
+            .ok_or("找不到工作表")?
+            .map_err(|e| format!("读取工作表失败：{}", e))?;
+        
+        let mut current_data_row = 0;
+        let mut found = false;
+        let mut row_data = Vec::new();
+        
+        for r in (header_row_idx + 1)..range.get_size().0 {
+            if current_data_row == row_index {
+                for c in 0..max_col {
+                    if let Some(cell) = range.get((r, c)) {
+                        row_data.push(cell.to_string());
+                    } else {
+                        row_data.push(String::new());
+                    }
+                }
+                while row_data.len() < headers_len {
+                    row_data.push(String::new());
+                }
+                for _ in 0..added_columns.len() {
+                    row_data.push(String::new());
+                }
+                found = true;
+                break;
+            }
+            current_data_row += 1;
+        }
+        
+        if !found {
+            return Err("行未找到".to_string());
+        }
+        
+        row_data
+    };
+    
+    row[column_index] = new_value;
+    excel.modified_rows.insert(row_index, row);
     Ok(())
 }
 
@@ -323,17 +658,59 @@ async fn apply_filter(
     state: State<'_, AppState>,
 ) -> Result<Vec<usize>, String> {
     let excel = state.excel.lock().map_err(|e| e.to_string())?;
+    
+    if excel.file_path.is_none() {
+        return Err("未加载任何文件".to_string());
+    }
+    
+    let file_path = excel.file_path.as_ref().unwrap().clone();
+    let header_row_idx = excel.header_row_idx;
+    let max_col = excel.max_col;
+    let headers = excel.headers.clone();
+    let modified_rows = excel.modified_rows.clone();
+    let total_rows = excel.total_rows;
+    drop(excel);
+    
+    let mut workbook = open_workbook_auto(&file_path)
+        .map_err(|e| format!("无法打开文件：{}", e))?;
+    
+    let range: Range<Data> = workbook
+        .worksheet_range_at(0)
+        .ok_or("找不到工作表")?
+        .map_err(|e| format!("读取工作表失败：{}", e))?;
+    
     let mut matched_indices = Vec::new();
-
-    for (idx, row) in excel.rows.iter().enumerate() {
+    let mut current_data_row = 0;
+    
+    for r in (header_row_idx + 1)..range.get_size().0 {
+        if current_data_row >= total_rows {
+            break;
+        }
+        
+        // 获取当前行数据
+        let row = if let Some(modified) = modified_rows.get(&current_data_row) {
+            modified.clone()
+        } else {
+            let mut row = Vec::with_capacity(max_col);
+            for c in 0..max_col {
+                if let Some(cell) = range.get((r, c)) {
+                    row.push(cell.to_string());
+                } else {
+                    row.push(String::new());
+                }
+            }
+            row
+        };
+        
         if conditions.is_empty() {
-            matched_indices.push(idx);
+            matched_indices.push(current_data_row);
+            current_data_row += 1;
             continue;
         }
-
+        
         let mut all_match = true;
         for cond in &conditions {
-            let cell_val = if let Some(pos) = excel.headers.iter().position(|h| h == &cond.column) {
+            let cell_val = if let Some(pos) = headers.iter().position(|h| h == &cond.column) {
                 if pos < row.len() {
                     row[pos].clone()
                 } else {
@@ -342,7 +719,7 @@ async fn apply_filter(
             } else {
                 String::new()
             };
-
+            
             let matched = match cond.filter_type.as_str() {
                 "not_empty" => cell_val.trim() != "",
                 "empty" => cell_val.trim() == "",
@@ -356,18 +733,19 @@ async fn apply_filter(
                 },
                 _ => true,
             };
-
+            
             if !matched {
                 all_match = false;
                 break;
             }
         }
-
+        
         if all_match {
-            matched_indices.push(idx);
+            matched_indices.push(current_data_row);
         }
+        current_data_row += 1;
     }
-
+    
     Ok(matched_indices)
 }
 
@@ -386,10 +764,58 @@ async fn extract_key_value_pairs(
         return Err("列索引超出范围".to_string());
     }
 
-    let _target_col_idx = excel.headers.len();
+    // 添加新列名到 headers
     excel.headers.push(new_col_name.clone());
-
-    for row in excel.rows.iter_mut() {
+    let target_col_idx = excel.headers.len() - 1;
+    
+    let file_path = excel.file_path.as_ref().unwrap().clone();
+    let header_row_idx = excel.header_row_idx;
+    let max_col = excel.max_col;
+    let headers_len = excel.headers.len();
+    let added_columns = excel.added_columns.clone();
+    let total_rows = excel.total_rows;
+    
+    drop(excel);
+    
+    // 流式读取文件并处理每一行
+    let mut workbook = open_workbook_auto(&file_path)
+        .map_err(|e| format!("无法打开文件：{}", e))?;
+    
+    let range: Range<Data> = workbook
+        .worksheet_range_at(0)
+        .ok_or("找不到工作表")?
+        .map_err(|e| format!("读取工作表失败：{}", e))?;
+    
+    let mut excel = state.excel.lock().map_err(|e| e.to_string())?;
+    let mut current_data_row = 0;
+    
+    for r in (header_row_idx + 1)..range.get_size().0 {
+        if current_data_row >= total_rows {
+            break;
+        }
+        
+        // 获取当前行（优先使用已修改的版本）
+        let mut row = if let Some(modified) = excel.modified_rows.get(&current_data_row) {
+            modified.clone()
+        } else {
+            let mut row = Vec::with_capacity(headers_len + added_columns.len());
+            for c in 0..max_col {
+                if let Some(cell) = range.get((r, c)) {
+                    row.push(cell.to_string());
+                } else {
+                    row.push(String::new());
+                }
+            }
+            while row.len() < headers_len {
+                row.push(String::new());
+            }
+            for _ in 0..added_columns.len() {
+                row.push(String::new());
+            }
+            row
+        };
+        
+        // 提取键值对
         let cell_content = if column_index < row.len() {
             row[column_index].clone()
         } else {
@@ -415,7 +841,14 @@ async fn extract_key_value_pairs(
             }
         }
 
-        row.push(extracted_values.join(&separator));
+        // 确保行有足够的长度
+        while row.len() <= target_col_idx {
+            row.push(String::new());
+        }
+        row[target_col_idx] = extracted_values.join(&separator);
+        
+        excel.modified_rows.insert(current_data_row, row);
+        current_data_row += 1;
     }
 
     Ok(())
@@ -435,6 +868,7 @@ async fn extract_key_value_separate(
         return Err("列索引超出范围".to_string());
     }
 
+    // 先添加所有新列名到 headers
     let mut new_col_indices = Vec::new();
     for key in &selected_keys {
         let col_name = if column_prefix_name.is_empty() {
@@ -445,8 +879,55 @@ async fn extract_key_value_separate(
         excel.headers.push(col_name);
         new_col_indices.push(excel.headers.len() - 1);
     }
-
-    for row in excel.rows.iter_mut() {
+    
+    let file_path = excel.file_path.as_ref().unwrap().clone();
+    let header_row_idx = excel.header_row_idx;
+    let max_col = excel.max_col;
+    let headers_len = excel.headers.len();
+    let added_columns = excel.added_columns.clone();
+    let total_rows = excel.total_rows;
+    
+    drop(excel);
+    
+    // 流式读取文件并处理每一行
+    let mut workbook = open_workbook_auto(&file_path)
+        .map_err(|e| format!("无法打开文件：{}", e))?;
+    
+    let range: Range<Data> = workbook
+        .worksheet_range_at(0)
+        .ok_or("找不到工作表")?
+        .map_err(|e| format!("读取工作表失败：{}", e))?;
+    
+    let mut excel = state.excel.lock().map_err(|e| e.to_string())?;
+    let mut current_data_row = 0;
+    
+    for r in (header_row_idx + 1)..range.get_size().0 {
+        if current_data_row >= total_rows {
+            break;
+        }
+        
+        // 获取当前行（优先使用已修改的版本）
+        let mut row = if let Some(modified) = excel.modified_rows.get(&current_data_row) {
+            modified.clone()
+        } else {
+            let mut row = Vec::with_capacity(headers_len + added_columns.len());
+            for c in 0..max_col {
+                if let Some(cell) = range.get((r, c)) {
+                    row.push(cell.to_string());
+                } else {
+                    row.push(String::new());
+                }
+            }
+            while row.len() < headers_len {
+                row.push(String::new());
+            }
+            for _ in 0..added_columns.len() {
+                row.push(String::new());
+            }
+            row
+        };
+        
+        // 提取键值对
         let cell_content = if column_index < row.len() {
             row[column_index].clone()
         } else {
@@ -476,6 +957,9 @@ async fn extract_key_value_separate(
                 }
             }
         }
+        
+        excel.modified_rows.insert(current_data_row, row);
+        current_data_row += 1;
     }
 
     excel.total_cols = excel.headers.len();
@@ -505,7 +989,53 @@ async fn extract_json_column(
         key_to_col_idx.insert(key.clone(), idx);
     }
 
-    for row in excel.rows.iter_mut() {
+    let file_path = excel.file_path.as_ref().unwrap().clone();
+    let header_row_idx = excel.header_row_idx;
+    let max_col = excel.max_col;
+    let headers_len = excel.headers.len();
+    let added_columns = excel.added_columns.clone();
+    let total_rows = excel.total_rows;
+    
+    drop(excel);
+    
+    // 流式读取文件并处理每一行
+    let mut workbook = open_workbook_auto(&file_path)
+        .map_err(|e| format!("无法打开文件：{}", e))?;
+    
+    let range: Range<Data> = workbook
+        .worksheet_range_at(0)
+        .ok_or("找不到工作表")?
+        .map_err(|e| format!("读取工作表失败：{}", e))?;
+    
+    let mut excel = state.excel.lock().map_err(|e| e.to_string())?;
+    let mut current_data_row = 0;
+    
+    for r in (header_row_idx + 1)..range.get_size().0 {
+        if current_data_row >= total_rows {
+            break;
+        }
+        
+        // 获取当前行（优先使用已修改的版本）
+        let mut row = if let Some(modified) = excel.modified_rows.get(&current_data_row) {
+            modified.clone()
+        } else {
+            let mut row = Vec::with_capacity(headers_len + added_columns.len());
+            for c in 0..max_col {
+                if let Some(cell) = range.get((r, c)) {
+                    row.push(cell.to_string());
+                } else {
+                    row.push(String::new());
+                }
+            }
+            while row.len() < headers_len {
+                row.push(String::new());
+            }
+            for _ in 0..added_columns.len() {
+                row.push(String::new());
+            }
+            row
+        };
+        
         let cell_content = if column_index < row.len() {
             row[column_index].clone()
         } else {
@@ -538,6 +1068,8 @@ async fn extract_json_column(
                 row[target_col] = String::new();
             }
         }
+        excel.modified_rows.insert(current_data_row, row);
+        current_data_row += 1;
     }
 
     excel.total_cols = excel.headers.len();
@@ -566,7 +1098,53 @@ async fn extract_jsonl_column(
         col_name_to_idx.insert(uid.clone(), idx);
     }
 
-    for row in excel.rows.iter_mut() {
+    let file_path = excel.file_path.as_ref().unwrap().clone();
+    let header_row_idx = excel.header_row_idx;
+    let max_col = excel.max_col;
+    let headers_len = excel.headers.len();
+    let added_columns = excel.added_columns.clone();
+    let total_rows = excel.total_rows;
+    
+    drop(excel);
+    
+    // 流式读取文件并处理每一行
+    let mut workbook = open_workbook_auto(&file_path)
+        .map_err(|e| format!("无法打开文件：{}", e))?;
+    
+    let range: Range<Data> = workbook
+        .worksheet_range_at(0)
+        .ok_or("找不到工作表")?
+        .map_err(|e| format!("读取工作表失败：{}", e))?;
+    
+    let mut excel = state.excel.lock().map_err(|e| e.to_string())?;
+    let mut current_data_row = 0;
+    
+    for r in (header_row_idx + 1)..range.get_size().0 {
+        if current_data_row >= total_rows {
+            break;
+        }
+        
+        // 获取当前行（优先使用已修改的版本）
+        let mut row = if let Some(modified) = excel.modified_rows.get(&current_data_row) {
+            modified.clone()
+        } else {
+            let mut row = Vec::with_capacity(headers_len + added_columns.len());
+            for c in 0..max_col {
+                if let Some(cell) = range.get((r, c)) {
+                    row.push(cell.to_string());
+                } else {
+                    row.push(String::new());
+                }
+            }
+            while row.len() < headers_len {
+                row.push(String::new());
+            }
+            for _ in 0..added_columns.len() {
+                row.push(String::new());
+            }
+            row
+        };
+        
         let cell_content = if column_index < row.len() {
             row[column_index].clone()
         } else {
@@ -591,6 +1169,8 @@ async fn extract_jsonl_column(
                 row[target_col] = target_val;
             }
         }
+        excel.modified_rows.insert(current_data_row, row);
+        current_data_row += 1;
     }
 
     excel.total_cols = excel.headers.len();
@@ -619,7 +1199,53 @@ async fn extract_multiple_json_column(
         col_name_to_idx.insert(bid.clone(), idx);
     }
 
-    for row in excel.rows.iter_mut() {
+    let file_path = excel.file_path.as_ref().unwrap().clone();
+    let header_row_idx = excel.header_row_idx;
+    let max_col = excel.max_col;
+    let headers_len = excel.headers.len();
+    let added_columns = excel.added_columns.clone();
+    let total_rows = excel.total_rows;
+    
+    drop(excel);
+    
+    // 流式读取文件并处理每一行
+    let mut workbook = open_workbook_auto(&file_path)
+        .map_err(|e| format!("无法打开文件：{}", e))?;
+    
+    let range: Range<Data> = workbook
+        .worksheet_range_at(0)
+        .ok_or("找不到工作表")?
+        .map_err(|e| format!("读取工作表失败：{}", e))?;
+    
+    let mut excel = state.excel.lock().map_err(|e| e.to_string())?;
+    let mut current_data_row = 0;
+    
+    for r in (header_row_idx + 1)..range.get_size().0 {
+        if current_data_row >= total_rows {
+            break;
+        }
+        
+        // 获取当前行（优先使用已修改的版本）
+        let mut row = if let Some(modified) = excel.modified_rows.get(&current_data_row) {
+            modified.clone()
+        } else {
+            let mut row = Vec::with_capacity(headers_len + added_columns.len());
+            for c in 0..max_col {
+                if let Some(cell) = range.get((r, c)) {
+                    row.push(cell.to_string());
+                } else {
+                    row.push(String::new());
+                }
+            }
+            while row.len() < headers_len {
+                row.push(String::new());
+            }
+            for _ in 0..added_columns.len() {
+                row.push(String::new());
+            }
+            row
+        };
+        
         let cell_content = if column_index < row.len() {
             row[column_index].clone()
         } else {
@@ -645,6 +1271,8 @@ async fn extract_multiple_json_column(
                 row[target_col] = val;
             }
         }
+        excel.modified_rows.insert(current_data_row, row);
+        current_data_row += 1;
     }
 
     excel.total_cols = excel.headers.len();
@@ -667,7 +1295,53 @@ async fn extract_keyword_lines(
     let target_idx = excel.headers.len() - 1;
     let keyword_list: Vec<&str> = keywords.split(',').map(|k| k.trim()).filter(|k| !k.is_empty()).collect();
 
-    for row in excel.rows.iter_mut() {
+    let file_path = excel.file_path.as_ref().unwrap().clone();
+    let header_row_idx = excel.header_row_idx;
+    let max_col = excel.max_col;
+    let headers_len = excel.headers.len();
+    let added_columns = excel.added_columns.clone();
+    let total_rows = excel.total_rows;
+    
+    drop(excel);
+    
+    // 流式读取文件并处理每一行
+    let mut workbook = open_workbook_auto(&file_path)
+        .map_err(|e| format!("无法打开文件：{}", e))?;
+    
+    let range: Range<Data> = workbook
+        .worksheet_range_at(0)
+        .ok_or("找不到工作表")?
+        .map_err(|e| format!("读取工作表失败：{}", e))?;
+    
+    let mut excel = state.excel.lock().map_err(|e| e.to_string())?;
+    let mut current_data_row = 0;
+    
+    for r in (header_row_idx + 1)..range.get_size().0 {
+        if current_data_row >= total_rows {
+            break;
+        }
+        
+        // 获取当前行（优先使用已修改的版本）
+        let mut row = if let Some(modified) = excel.modified_rows.get(&current_data_row) {
+            modified.clone()
+        } else {
+            let mut row = Vec::with_capacity(headers_len + added_columns.len());
+            for c in 0..max_col {
+                if let Some(cell) = range.get((r, c)) {
+                    row.push(cell.to_string());
+                } else {
+                    row.push(String::new());
+                }
+            }
+            while row.len() < headers_len {
+                row.push(String::new());
+            }
+            for _ in 0..added_columns.len() {
+                row.push(String::new());
+            }
+            row
+        };
+        
         let cell_content = if column_index < row.len() {
             row[column_index].clone()
         } else {
@@ -684,6 +1358,8 @@ async fn extract_keyword_lines(
             row.push(String::new());
         }
         row[target_idx] = result;
+        excel.modified_rows.insert(current_data_row, row);
+        current_data_row += 1;
     }
 
     excel.total_cols = excel.headers.len();
@@ -700,16 +1376,65 @@ async fn process_plain_text_escapes(
         return Err("列索引超出范围".to_string());
     }
 
-    for row in excel.rows.iter_mut() {
+    let file_path = excel.file_path.as_ref().unwrap().clone();
+    let header_row_idx = excel.header_row_idx;
+    let max_col = excel.max_col;
+    let headers_len = excel.headers.len();
+    let added_columns = excel.added_columns.clone();
+    let total_rows = excel.total_rows;
+    
+    drop(excel);
+    
+    // 流式读取文件并处理每一行
+    let mut workbook = open_workbook_auto(&file_path)
+        .map_err(|e| format!("无法打开文件：{}", e))?;
+    
+    let range: Range<Data> = workbook
+        .worksheet_range_at(0)
+        .ok_or("找不到工作表")?
+        .map_err(|e| format!("读取工作表失败：{}", e))?;
+    
+    let mut excel = state.excel.lock().map_err(|e| e.to_string())?;
+    let mut current_data_row = 0;
+    
+    for r in (header_row_idx + 1)..range.get_size().0 {
+        if current_data_row >= total_rows {
+            break;
+        }
+        
+        // 获取当前行（优先使用已修改的版本）
+        let mut row = if let Some(modified) = excel.modified_rows.get(&current_data_row) {
+            modified.clone()
+        } else {
+            let mut row = Vec::with_capacity(headers_len + added_columns.len());
+            for c in 0..max_col {
+                if let Some(cell) = range.get((r, c)) {
+                    row.push(cell.to_string());
+                } else {
+                    row.push(String::new());
+                }
+            }
+            while row.len() < headers_len {
+                row.push(String::new());
+            }
+            for _ in 0..added_columns.len() {
+                row.push(String::new());
+            }
+            row
+        };
+        
         if column_index < row.len() {
             row[column_index] = process_escape_chars(&row[column_index]);
         }
+        excel.modified_rows.insert(current_data_row, row);
+        current_data_row += 1;
     }
     Ok(())
 }
 
 // ============ 导出 ============
 
+#[tauri::command]
 #[tauri::command]
 async fn export_excel_file(
     file_path: String,
@@ -719,41 +1444,90 @@ async fn export_excel_file(
 ) -> Result<String, String> {
     let excel = state.excel.lock().map_err(|e| e.to_string())?;
 
-    // 构建CSV内容 (使用UTF-8 BOM以支持Excel打开)
+    if excel.file_path.is_none() {
+        return Err("未加载任何文件".to_string());
+    }
+
+    let file_path_src = excel.file_path.as_ref().unwrap().clone();
+    let header_row_idx = excel.header_row_idx;
+    let max_col = excel.max_col;
+    let headers = excel.headers.clone();
+    let modified_rows = excel.modified_rows.clone();
+    drop(excel);
+
+    // 重新打开文件读取数据
+    let mut workbook = open_workbook_auto(&file_path_src)
+        .map_err(|e| format!("无法打开文件：{}", e))?;
+
+    let range: Range<Data> = workbook
+        .worksheet_range_at(0)
+        .ok_or("找不到工作表")?
+        .map_err(|e| format!("读取工作表失败：{}", e))?;
+
+    // 构建 CSV 内容 (使用 UTF-8 BOM 以支持 Excel 打开)
     let mut csv_content = String::from("\u{FEFF}");
     csv_content.push_str(&columns.join(","));
     csv_content.push('\n');
 
     for &idx in &row_indices {
-        if idx < excel.rows.len() {
-            let mut values = Vec::new();
-            for col in &columns {
-                if let Some(pos) = excel.headers.iter().position(|h| h == col) {
-                    let val = if pos < excel.rows[idx].len() {
-                        &excel.rows[idx][pos]
-                    } else {
-                        ""
-                    };
-                    // CSV转义
-                    if val.contains(',') || val.contains('"') || val.contains('\n') {
-                        values.push(format!("\"{}\"", val.replace('"', "\"\"")));
-                    } else {
-                        values.push(val.to_string());
+        // 获取行数据（优先使用修改的版本）
+        let row_data = if let Some(modified) = modified_rows.get(&idx) {
+            modified.clone()
+        } else {
+            // 从文件读取原始数据
+            let mut current_data_row = 0;
+            let mut found = false;
+            let mut row = Vec::new();
+            
+            for r in (header_row_idx + 1)..range.get_size().0 {
+                if current_data_row == idx {
+                    for c in 0..max_col {
+                        if let Some(cell) = range.get((r, c)) {
+                            row.push(cell.to_string());
+                        } else {
+                            row.push(String::new());
+                        }
                     }
-                } else {
-                    values.push(String::new());
+                    found = true;
+                    break;
                 }
+                current_data_row += 1;
             }
-            csv_content.push_str(&values.join(","));
-            csv_content.push('\n');
+            
+            if !found {
+                continue;
+            }
+            row
+        };
+
+        let mut values = Vec::new();
+        for col in &columns {
+            if let Some(pos) = headers.iter().position(|h| h == col) {
+                let val = if pos < row_data.len() {
+                    &row_data[pos]
+                } else {
+                    ""
+                };
+                // CSV 转义
+                if val.contains(',') || val.contains('"') || val.contains('\n') {
+                    values.push(format!("\"{}\"", val.replace('"', """")));
+                } else {
+                    values.push(val.to_string());
+                }
+            } else {
+                values.push(String::new());
+            }
         }
+        csv_content.push_str(&values.join(","));
+        csv_content.push('\n');
     }
 
     std::fs::write(&file_path, csv_content)
-        .map_err(|e| format!("写入文件失败: {}", e))?;
+        .map_err(|e| format!("写入文件失败：{}", e))?;
 
     Ok(file_path)
 }
+
 
 // ============ 辅助函数 ============
 
